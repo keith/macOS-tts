@@ -89,12 +89,12 @@ struct SettingsSheet: View {
 
             HStack(spacing: 6) {
                 Image(systemName: accessibilityGranted ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                    .foregroundStyle(accessibilityGranted ? .green : .orange)
+                    .foregroundStyle(accessibilityGranted ? Color.green : Color.orange)
                 Text(accessibilityGranted
                      ? "Accessibility permission granted"
                      : "Accessibility permission required")
                     .font(.caption)
-                    .foregroundStyle(accessibilityGranted ? .secondary : .orange)
+                    .foregroundStyle(accessibilityGranted ? Color.secondary : Color.orange)
             }
 
             if !accessibilityGranted {
@@ -134,7 +134,7 @@ struct SettingsSheet: View {
                             Text(engine.displayName)
                             if let installed = installedModels[engine.pythonModelID] {
                                 Text(installed ? "Installed" : "Not Installed")
-                                    .foregroundStyle(installed ? .green : .secondary)
+                                    .foregroundStyle(installed ? Color.green : Color.secondary)
                             }
                         }
                         .tag(engine)
@@ -283,7 +283,7 @@ struct SettingsSheet: View {
                         .foregroundStyle(.secondary)
                     HStack(spacing: 4) {
                         Image(systemName: pyEnv.isVenvReady ? "checkmark.circle.fill" : "circle")
-                            .foregroundStyle(pyEnv.isVenvReady ? .green : .secondary)
+                            .foregroundStyle(pyEnv.isVenvReady ? Color.green : Color.secondary)
                         Text(pyEnv.isVenvReady ? "Ready" : "Not created")
                     }
                 }
