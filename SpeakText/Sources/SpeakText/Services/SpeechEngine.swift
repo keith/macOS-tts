@@ -33,9 +33,7 @@ final class SpeechEngine: NSObject {
         utterance.rate = settings.speechRate
         utterance.pitchMultiplier = settings.pitchMultiplier
         utterance.prefersAssistiveTechnologySettings = false
-
-        // Pick the best available English voice based on quality setting.
-        utterance.voice = bestVoice(premium: settings.preferPremiumVoice)
+        utterance.voice = settings.resolvedVoice
 
         totalLength = text.count
         spokenLength = 0
@@ -63,33 +61,6 @@ final class SpeechEngine: NSObject {
         default:
             break
         }
-    }
-
-    // MARK: - Voice selection
-
-    /// Finds the best locally-available English voice.
-    /// Prefers premium (neural) voices on Apple Silicon when quality is desired;
-    /// falls back to the default enhanced voice for speed.
-    private func bestVoice(premium: Bool) -> AVSpeechSynthesisVoice? {
-        let voices = AVSpeechSynthesisVoice.speechVoices()
-            .filter { $0.language.hasPrefix("en") }
-
-        if premium {
-            // Premium quality voices (identifier contains "premium" or "enhanced")
-            if let premiumVoice = voices.first(where: { $0.quality == .premium }) {
-                return premiumVoice
-            }
-            if let enhanced = voices.first(where: { $0.quality == .enhanced }) {
-                return enhanced
-            }
-        }
-
-        // Default: pick the best available
-        if let enhanced = voices.first(where: { $0.quality == .enhanced }) {
-            return enhanced
-        }
-
-        return AVSpeechSynthesisVoice(language: "en-US")
     }
 }
 

@@ -79,9 +79,10 @@ struct ContentView: View {
             .help("Stop")
         }
 
-        // Quality indicator
-        Text(settings.qualityPreset.rawValue)
+        // Voice & quality indicator
+        Text(settings.activeVoiceName)
             .font(.caption2)
+            .lineLimit(1)
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
             .background(.quaternary)
