@@ -31,19 +31,19 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
         case .system:
             return "Built-in macOS neural voices. No setup required. Streams instantly."
         case .kokoro:
-            return "82M parameter model. Excellent quality-to-speed ratio. Fast on Apple Silicon via ONNX. pip install kokoro-onnx soundfile"
+            return "82M parameter model. Excellent quality-to-speed ratio. Fast on Apple Silicon via ONNX."
         case .piper:
-            return "Ultra-fast lightweight TTS. Lowest latency of any local model. pip install piper-tts"
+            return "Ultra-fast lightweight TTS. Lowest latency of any local model."
         case .bark:
-            return "Expressive generative audio model by Suno. Supports emotions, music, sound effects. Slower but most expressive. pip install suno-bark"
+            return "Expressive generative audio model by Suno. Supports emotions, music, sound effects. Slower but most expressive."
         case .f5tts:
-            return "High-quality TTS optimized for Apple Silicon via MLX. Natural prosody. pip install f5-tts-mlx"
+            return "High-quality TTS optimized for Apple Silicon via MLX. Natural prosody."
         case .outetts:
-            return "LLM-based TTS using GGUF models. Good quality with llama.cpp backend. pip install outetts"
+            return "LLM-based TTS using GGUF models. Good quality with llama.cpp backend."
         case .cosyvoice:
-            return "Alibaba/Qwen team's TTS model. Multilingual, natural speech. pip install cosyvoice"
+            return "Alibaba/Qwen team's TTS model. Multilingual, natural speech."
         case .melo:
-            return "Efficient multilingual TTS. Good balance of speed and quality. pip install melotts"
+            return "Efficient multilingual TTS. Good balance of speed and quality."
         }
     }
 

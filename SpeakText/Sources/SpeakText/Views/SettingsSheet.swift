@@ -5,11 +5,12 @@ import SwiftUI
 struct SettingsSheet: View {
     @Environment(\.dismiss) private var dismiss
     private let settings = TTSSettings.shared
+    private let pyEnv = PythonEnvironment.shared
     @State private var installedModels: [String: Bool] = [:]
     @State private var isCheckingModels = false
+    @State private var isInstallingModel = false
     @State private var accessibilityGranted = AccessibilityService.isAccessibilityEnabled
 
-    /// Group system voices by quality tier.
     private var voicesByTier: [(tier: String, voices: [VoiceModel])] {
         let grouped = Dictionary(grouping: settings.availableVoices) { $0.qualityTier }
         return ["Premium", "Enhanced", "Default"].compactMap { tier in
@@ -42,6 +43,8 @@ struct SettingsSheet: View {
 
                     qualitySliderSection
                     Divider()
+                    pythonEnvSection
+                    Divider()
                     configSection
                     Divider()
                     aboutSection
@@ -58,11 +61,11 @@ struct SettingsSheet: View {
             }
             .padding(16)
         }
-        .frame(width: 520, height: 700)
+        .frame(width: 540, height: 740)
         .onAppear {
             settings.scanVoices()
-            checkModels()
             accessibilityGranted = AccessibilityService.isAccessibilityEnabled
+            checkModels()
         }
     }
 
@@ -79,49 +82,35 @@ struct SettingsSheet: View {
                 KeyboardShortcuts.Recorder("", name: .speakSelection)
             }
 
-            Text("Press this shortcut from any app to speak the currently selected text. Works system-wide.")
+            Text("Press this shortcut from any app to speak the currently selected text.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
-            // Accessibility permission status
             HStack(spacing: 6) {
                 Image(systemName: accessibilityGranted ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                     .foregroundStyle(accessibilityGranted ? .green : .orange)
-
-                if accessibilityGranted {
-                    Text("Accessibility permission granted")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                } else {
-                    Text("Accessibility permission required to read selected text from other apps")
-                        .font(.caption)
-                        .foregroundStyle(.orange)
-                }
+                Text(accessibilityGranted
+                     ? "Accessibility permission granted"
+                     : "Accessibility permission required")
+                    .font(.caption)
+                    .foregroundStyle(accessibilityGranted ? .secondary : .orange)
             }
 
             if !accessibilityGranted {
                 HStack {
-                    Button("Grant Accessibility Permission") {
+                    Button("Grant Permission") {
                         AccessibilityService.requestAccessibility()
-                        // Recheck after a short delay
                         DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
                             accessibilityGranted = AccessibilityService.isAccessibilityEnabled
                         }
                     }
-
                     Button("Open System Settings") {
                         AccessibilityService.openAccessibilitySettings()
                     }
                     .buttonStyle(.link)
                 }
             }
-
-            Button("Refresh Permission Status") {
-                accessibilityGranted = AccessibilityService.isAccessibilityEnabled
-            }
-            .font(.caption)
-            .buttonStyle(.link)
         }
     }
 
@@ -158,34 +147,38 @@ struct SettingsSheet: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 2)
 
             if settings.selectedEngine.isLocalModel {
                 let modelID = settings.selectedEngine.pythonModelID
-                if installedModels[modelID] == false {
-                    HStack(spacing: 6) {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.orange)
-                        Text("This model is not installed. Run the setup script or install via pip.")
-                            .font(.caption)
-                            .foregroundStyle(.orange)
+                let isInstalled = installedModels[modelID] == true
+
+                if !isInstalled {
+                    HStack(spacing: 8) {
+                        Button("Install \(settings.selectedEngine.displayName)") {
+                            installSelectedModel()
+                        }
+                        .disabled(isInstallingModel)
+
+                        if isInstallingModel {
+                            ProgressView()
+                                .scaleEffect(0.5)
+                            Text("Installing…")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
                     }
                     .padding(.top, 2)
                 }
             }
 
             HStack {
-                Button("Check Installed Models") {
-                    checkModels()
-                }
-                .disabled(isCheckingModels)
-
+                Button("Check Installed Models") { checkModels() }
+                    .disabled(isCheckingModels)
                 if isCheckingModels {
-                    ProgressView()
-                        .scaleEffect(0.5)
+                    ProgressView().scaleEffect(0.5)
                 }
             }
-            .padding(.top, 4)
+            .padding(.top, 2)
         }
     }
 
@@ -232,24 +225,10 @@ struct SettingsSheet: View {
             TextField("Voice variant", text: Bindable(settings).localModelVoice)
                 .textFieldStyle(.roundedBorder)
 
-            Text("Voice variant name passed to the model. Use \"default\" for the model's default voice. Available variants depend on the model.")
+            Text("Voice variant name passed to the model. Use \"default\" for the model's default voice.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-
-            if !settings.selectedEngine.pipPackages.isEmpty {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Install command:")
-                        .font(.caption.bold())
-                    Text("pip install \(settings.selectedEngine.pipPackages.joined(separator: " "))")
-                        .font(.system(.caption, design: .monospaced))
-                        .textSelection(.enabled)
-                        .padding(6)
-                        .background(.quaternary)
-                        .clipShape(RoundedRectangle(cornerRadius: 4))
-                }
-                .padding(.top, 4)
-            }
         }
     }
 
@@ -280,6 +259,86 @@ struct SettingsSheet: View {
                 Text("Higher Quality")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    // MARK: - Python Environment
+
+    @ViewBuilder
+    private var pythonEnvSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Python Environment")
+                .font(.headline)
+
+            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 4) {
+                GridRow {
+                    Text("uv:")
+                        .foregroundStyle(.secondary)
+                    Text(FileManager.default.fileExists(atPath: pyEnv.uvPath)
+                         ? pyEnv.uvPath : "Not found")
+                }
+                GridRow {
+                    Text("Venv:")
+                        .foregroundStyle(.secondary)
+                    HStack(spacing: 4) {
+                        Image(systemName: pyEnv.isVenvReady ? "checkmark.circle.fill" : "circle")
+                            .foregroundStyle(pyEnv.isVenvReady ? .green : .secondary)
+                        Text(pyEnv.isVenvReady ? "Ready" : "Not created")
+                    }
+                }
+                GridRow {
+                    Text("Path:")
+                        .foregroundStyle(.secondary)
+                    Text(pyEnv.venvDir.path)
+                        .textSelection(.enabled)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+            }
+            .font(.caption)
+
+            // Status
+            switch pyEnv.status {
+            case .notSetup:
+                EmptyView()
+            case .creatingVenv:
+                HStack(spacing: 4) {
+                    ProgressView().scaleEffect(0.5)
+                    Text("Creating virtual environment…")
+                        .font(.caption)
+                        .foregroundStyle(.blue)
+                }
+            case .installing(let name):
+                HStack(spacing: 4) {
+                    ProgressView().scaleEffect(0.5)
+                    Text("Installing \(name)…")
+                        .font(.caption)
+                        .foregroundStyle(.blue)
+                }
+            case .ready:
+                EmptyView()
+            case .error(let msg):
+                Text(msg)
+                    .font(.caption)
+                    .foregroundStyle(.red)
+                    .lineLimit(3)
+            }
+
+            // Install log (collapsible)
+            if !pyEnv.installLog.isEmpty {
+                DisclosureGroup("Install Log") {
+                    ScrollView {
+                        Text(pyEnv.installLog)
+                            .font(.system(.caption2, design: .monospaced))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .textSelection(.enabled)
+                    }
+                    .frame(maxHeight: 120)
+                    .background(.quaternary)
+                    .clipShape(RoundedRectangle(cornerRadius: 4))
+                }
+                .font(.caption)
             }
         }
     }
@@ -335,14 +394,12 @@ struct SettingsSheet: View {
                 .font(.headline)
 
             Text("""
-                SpeakText supports both macOS built-in voices and local AI \
-                models. Built-in voices use Apple's Neural Engine on Apple \
-                Silicon. Local AI models run via Python and offer different \
-                quality/speed characteristics.
+                SpeakText uses a bundled copy of uv to manage a dedicated \
+                Python virtual environment for local AI models. Packages \
+                are installed automatically when you select a model. The \
+                venv is stored in ~/Library/Application Support/SpeakText/.
 
-                Use the global hotkey to speak selected text from any app. \
-                Grant Accessibility permission so SpeakText can read the \
-                selection.
+                Use the global hotkey to speak selected text from any app.
 
                 Tip: Use Shift+Enter to insert a newline without triggering speech.
                 """)
@@ -365,11 +422,29 @@ struct SettingsSheet: View {
     private func checkModels() {
         isCheckingModels = true
         Task {
-            let runner = LocalModelRunner()
-            let result = await runner.checkAvailableModels()
+            let result = await pyEnv.checkInstalledModels()
             await MainActor.run {
                 installedModels = result
                 isCheckingModels = false
+            }
+        }
+    }
+
+    private func installSelectedModel() {
+        isInstallingModel = true
+        let engine = settings.selectedEngine
+        Task {
+            do {
+                try await pyEnv.installPackages(for: engine)
+                let result = await pyEnv.checkInstalledModels()
+                await MainActor.run {
+                    installedModels = result
+                    isInstallingModel = false
+                }
+            } catch {
+                await MainActor.run {
+                    isInstallingModel = false
+                }
             }
         }
     }

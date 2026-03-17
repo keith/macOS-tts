@@ -1,93 +1,97 @@
 # SpeakText
 
-A minimal macOS app that converts pasted text to speech using on-device AI models on Apple Silicon.
+A macOS app that converts text to speech using on-device AI models on Apple Silicon. Paste text and press Enter, or use a global hotkey to speak selected text from any app.
 
 ## Usage
 
 1. Open the app — you get a simple text editor
 2. Paste or type your text
 3. Press **Enter** to speak (Shift+Enter for a newline)
-4. Use the gear icon (⌘,) to open Settings and choose your engine, voice, and quality
+4. Or press **Ctrl+Opt+S** from any app to speak selected text (configurable)
+5. Use the gear icon (⌘,) to choose your engine, voice, quality, and hotkey
+
+## Building the .app Bundle
+
+```bash
+cd SpeakText
+./bundle.sh
+```
+
+This will:
+1. Build the Swift binary (`swift build -c release`)
+2. Download and vendor the `uv` Python package manager (~15MB, single binary)
+3. Create `build/SpeakText.app` with proper bundle structure
+4. Ad-hoc code sign the bundle
+
+To install:
+```bash
+cp -r SpeakText/build/SpeakText.app /Applications/
+```
+
+### Development (without .app bundle)
+
+```bash
+cd SpeakText
+swift build && swift run
+```
+
+## How Model Installation Works
+
+SpeakText bundles [`uv`](https://github.com/astral-sh/uv) inside the .app. When you select a local AI model:
+
+1. A Python virtual environment is automatically created at `~/Library/Application Support/SpeakText/venv/`
+2. The model's pip packages are installed into the venv via the bundled `uv`
+3. All inference runs inside this isolated venv — no system Python changes
+
+You can also click **"Install"** in Settings to pre-install a model before using it.
 
 ## TTS Engines
 
 ### Built-in: macOS System Voices
-No setup required. Uses Apple's `AVSpeechSynthesizer` with neural voices that run on the Neural Engine. Streams instantly.
+No setup required. Uses Apple's `AVSpeechSynthesizer` with neural voices on the Neural Engine. Streams instantly.
 
-### Local AI Models
-Run open-source TTS models locally on your Mac via Python. Each offers different quality/speed tradeoffs:
+### Local AI Models (auto-installed)
 
 | Model | Quality | Speed | Notes |
 |-------|---------|-------|-------|
-| **Kokoro 82M** | Excellent | Fast | Best quality/speed ratio. Recommended starting point. |
-| **Piper** | Good | Fastest | Ultra-low latency. Great for real-time use. |
-| **Bark** (Suno) | Best | Slow | Most expressive — supports emotions, laughter, music. |
-| **F5-TTS** (MLX) | Excellent | Medium | Optimized for Apple Silicon via MLX framework. |
+| **Kokoro 82M** | Excellent | Fast | Best quality/speed ratio. Recommended. |
+| **Piper** | Good | Fastest | Ultra-low latency. |
+| **Bark** (Suno) | Best | Slow | Most expressive — emotions, laughter, music. |
+| **F5-TTS** (MLX) | Excellent | Medium | Optimized for Apple Silicon via MLX. |
 | **OuteTTS** | Good | Medium | LLM-based TTS using GGUF models. |
-| **CosyVoice** (Qwen) | Excellent | Medium | Alibaba/Qwen team. Multilingual, natural speech. |
+| **CosyVoice** (Qwen) | Excellent | Medium | Alibaba/Qwen team. Multilingual. |
 | **MeloTTS** | Good | Fast | Efficient multilingual TTS. |
+
+## Global Hotkey
+
+Default: **Ctrl+Opt+S** (configurable in Settings). Reads selected text from any app via the Accessibility API and speaks it. Requires Accessibility permission (prompted on first use).
+
+## App Bundle Structure
+
+```
+SpeakText.app/
+  Contents/
+    Info.plist
+    MacOS/
+      SpeakText           # Swift binary
+    Resources/
+      uv                  # Vendored uv binary
+      Scripts/
+        tts_generate.py   # Python TTS inference script
+```
 
 ## Requirements
 
 - macOS 14 (Sonoma) or later
-- Apple Silicon Mac recommended
-- Python 3 (for local AI models)
-
-## Building
-
-```bash
-cd SpeakText
-swift build
-swift run
-```
-
-Or open `SpeakText/Package.swift` in Xcode and hit Run.
-
-## Installing Local Models
-
-Run the interactive setup script:
-
-```bash
-cd SpeakText
-bash Scripts/setup.sh
-```
-
-Or install individual models directly:
-
-```bash
-# Recommended: Kokoro (best quality/speed)
-pip install kokoro-onnx soundfile numpy
-
-# Fastest: Piper
-pip install piper-tts
-
-# Most expressive: Bark
-pip install suno-bark scipy numpy
-
-# Apple Silicon optimized: F5-TTS
-pip install f5-tts-mlx
-
-# LLM-based: OuteTTS
-pip install outetts
-
-# Qwen/Alibaba: CosyVoice
-pip install cosyvoice torch torchaudio
-
-# Efficient: MeloTTS
-pip install melotts
-```
-
-Check which models are installed:
-
-```bash
-python3 Scripts/tts_generate.py --check
-```
+- Apple Silicon recommended
+- No Python needed on user's system — `uv` handles Python installation
 
 ## Architecture
 
-- **SwiftUI** app with Swift Package Manager
+- **SwiftUI** with Swift Package Manager
 - **AVSpeechSynthesizer** for built-in streaming TTS
-- **Python subprocess** for local AI model inference
+- **Python subprocess** via managed venv for local AI models
+- **uv** vendored in bundle for zero-dependency Python env management
+- **KeyboardShortcuts** (sindresorhus) for configurable global hotkey
+- **AXUIElement** Accessibility API for reading selections from other apps
 - **@Observable** pattern (Swift 5.9 Observation framework)
-- Quality slider controls speech rate, pitch, voice tier, and model speed
-- Settings persisted via UserDefaults
