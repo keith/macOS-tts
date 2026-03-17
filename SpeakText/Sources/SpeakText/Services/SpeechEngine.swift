@@ -1,23 +1,30 @@
 import AVFoundation
 import Observation
 
-/// Wraps AVSpeechSynthesizer to stream TTS with quality/speed settings.
-/// On Apple Silicon Macs, macOS provides high-quality neural voices that run
-/// locally via the Neural Engine — these are effectively on-device AI models.
+/// Orchestrates TTS across system voices and local AI models.
 @Observable
 final class SpeechEngine: NSObject {
     enum State: Equatable {
         case idle
+        case generating // local model is producing audio
         case speaking
         case paused
+        case error(String)
     }
 
     private(set) var state: State = .idle
-    private(set) var progress: Double = 0 // 0..1
+    private(set) var progress: Double = 0
 
+    // System voice backend
     private let synthesizer = AVSpeechSynthesizer()
     private var totalLength: Int = 0
     private var spokenLength: Int = 0
+
+    // Local model backend
+    let localRunner = LocalModelRunner()
+
+    /// Which models are detected as installed.
+    private(set) var installedModels: [String: Bool] = [:]
 
     override init() {
         super.init()
@@ -29,6 +36,53 @@ final class SpeechEngine: NSObject {
     func speak(_ text: String, settings: TTSSettings) {
         stop()
 
+        if settings.selectedEngine.isLocalModel {
+            speakLocal(text, settings: settings)
+        } else {
+            speakSystem(text, settings: settings)
+        }
+    }
+
+    func stop() {
+        // Stop system voice
+        if synthesizer.isSpeaking || synthesizer.isPaused {
+            synthesizer.stopSpeaking(at: .immediate)
+        }
+        // Stop local model
+        localRunner.stop()
+
+        state = .idle
+        progress = 0
+    }
+
+    func togglePause() {
+        if settings.selectedEngine.isLocalModel {
+            localRunner.togglePause()
+            syncLocalState()
+        } else {
+            switch state {
+            case .speaking:
+                synthesizer.pauseSpeaking(at: .word)
+                state = .paused
+            case .paused:
+                synthesizer.continueSpeaking()
+                state = .speaking
+            default:
+                break
+            }
+        }
+    }
+
+    /// Detect which local models are installed.
+    func detectInstalledModels() async {
+        installedModels = await localRunner.checkAvailableModels()
+    }
+
+    private var settings: TTSSettings { TTSSettings.shared }
+
+    // MARK: - System Voice
+
+    private func speakSystem(_ text: String, settings: TTSSettings) {
         let utterance = AVSpeechUtterance(string: text)
         utterance.rate = settings.speechRate
         utterance.pitchMultiplier = settings.pitchMultiplier
@@ -43,23 +97,43 @@ final class SpeechEngine: NSObject {
         state = .speaking
     }
 
-    func stop() {
-        guard state != .idle else { return }
-        synthesizer.stopSpeaking(at: .immediate)
-        state = .idle
-        progress = 0
+    // MARK: - Local Model
+
+    private func speakLocal(_ text: String, settings: TTSSettings) {
+        state = .generating
+
+        localRunner.speak(
+            text,
+            model: settings.selectedEngine,
+            speed: settings.localModelSpeed,
+            quality: settings.qualitySlider,
+            voice: settings.localModelVoice
+        )
+
+        // Observe local runner state changes
+        Task { @MainActor in
+            while state == .generating || state == .speaking {
+                syncLocalState()
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+        }
     }
 
-    func togglePause() {
-        switch state {
-        case .speaking:
-            synthesizer.pauseSpeaking(at: .word)
-            state = .paused
-        case .paused:
-            synthesizer.continueSpeaking()
-            state = .speaking
-        default:
-            break
+    private func syncLocalState() {
+        switch localRunner.state {
+        case .idle:
+            if state != .idle {
+                state = .idle
+                progress = localRunner.progress
+            }
+        case .generating:
+            state = .generating
+            progress = 0
+        case .playing:
+            state = localRunner.isPaused ? .paused : .speaking
+            progress = localRunner.progress
+        case .error(let msg):
+            state = .error(msg)
         }
     }
 }

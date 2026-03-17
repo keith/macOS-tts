@@ -7,14 +7,12 @@ struct ContentView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // Main text editor area — looks like TextEdit
+            // Main text editor area
             TextEditor(text: $text)
                 .font(.system(size: 15))
                 .scrollContentBackground(.visible)
                 .padding(4)
                 .onKeyPress(.return, phases: .down) { press in
-                    // Plain Enter (no modifiers) triggers speech.
-                    // Shift+Enter / Option+Enter insert a newline normally.
                     guard press.modifiers.isEmpty else { return .ignored }
                     speakText()
                     return .handled
@@ -26,7 +24,7 @@ struct ContentView: View {
             HStack(spacing: 12) {
                 statusLabel
 
-                if engine.state == .speaking || engine.state == .paused {
+                if engine.state != .idle {
                     ProgressView(value: engine.progress)
                         .progressViewStyle(.linear)
                         .frame(maxWidth: 200)
@@ -52,6 +50,14 @@ struct ContentView: View {
             Text("Press Enter to speak")
                 .foregroundStyle(.secondary)
                 .font(.caption)
+        case .generating:
+            HStack(spacing: 4) {
+                ProgressView()
+                    .scaleEffect(0.5)
+                Text("Generating…")
+                    .foregroundStyle(.blue)
+                    .font(.caption)
+            }
         case .speaking:
             Text("Speaking…")
                 .foregroundStyle(.green)
@@ -60,23 +66,27 @@ struct ContentView: View {
             Text("Paused")
                 .foregroundStyle(.orange)
                 .font(.caption)
+        case .error(let msg):
+            Text(msg)
+                .foregroundStyle(.red)
+                .font(.caption)
+                .lineLimit(1)
+                .help(msg)
         }
     }
 
     @ViewBuilder
     private var controlButtons: some View {
-        if engine.state != .idle {
-            Button(action: { engine.togglePause() }) {
-                Image(systemName: engine.state == .paused ? "play.fill" : "pause.fill")
-            }
-            .buttonStyle(.borderless)
-            .help(engine.state == .paused ? "Resume" : "Pause")
-
+        if case .speaking = engine.state {
+            pauseStopButtons
+        } else if case .paused = engine.state {
+            pauseStopButtons
+        } else if case .generating = engine.state {
             Button(action: { engine.stop() }) {
                 Image(systemName: "stop.fill")
             }
             .buttonStyle(.borderless)
-            .help("Stop")
+            .help("Cancel")
         }
 
         // Voice & quality indicator
@@ -87,6 +97,21 @@ struct ContentView: View {
             .padding(.vertical, 2)
             .background(.quaternary)
             .clipShape(RoundedRectangle(cornerRadius: 4))
+    }
+
+    @ViewBuilder
+    private var pauseStopButtons: some View {
+        Button(action: { engine.togglePause() }) {
+            Image(systemName: engine.state == .paused ? "play.fill" : "pause.fill")
+        }
+        .buttonStyle(.borderless)
+        .help(engine.state == .paused ? "Resume" : "Pause")
+
+        Button(action: { engine.stop() }) {
+            Image(systemName: "stop.fill")
+        }
+        .buttonStyle(.borderless)
+        .help("Stop")
     }
 
     // MARK: - Actions

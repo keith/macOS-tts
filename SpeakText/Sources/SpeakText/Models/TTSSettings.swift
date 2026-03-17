@@ -11,15 +11,14 @@ enum QualityPreset: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
-/// A discovered voice available on this system.
+/// A discovered system voice available on this Mac.
 struct VoiceModel: Identifiable, Hashable {
-    let id: String          // AVSpeechSynthesisVoice.identifier
-    let name: String        // e.g. "Ava"
-    let language: String    // e.g. "en-US"
-    let qualityTier: String // "Premium", "Enhanced", "Default"
+    let id: String
+    let name: String
+    let language: String
+    let qualityTier: String
     let quality: AVSpeechSynthesisVoiceQuality
 
-    /// Human-readable label for the picker
     var displayName: String {
         let locale = Locale.current
         let langName = locale.localizedString(forIdentifier: language) ?? language
@@ -51,27 +50,49 @@ struct VoiceModel: Identifiable, Hashable {
 final class TTSSettings {
     static let shared = TTSSettings()
 
-    /// All English voices discovered on this system, sorted by quality (best first).
+    // MARK: - Engine Selection
+
+    /// The selected TTS engine/model.
+    var selectedEngine: TTSEngineKind {
+        didSet { UserDefaults.standard.set(selectedEngine.rawValue, forKey: "selectedEngine") }
+    }
+
+    // MARK: - System Voice Settings
+
+    /// All English system voices discovered on this Mac.
     private(set) var availableVoices: [VoiceModel] = []
 
-    /// The identifier of the selected voice. Empty string = auto-select.
+    /// The system voice identifier. Empty = auto-select.
     var selectedVoiceID: String {
         didSet { UserDefaults.standard.set(selectedVoiceID, forKey: "selectedVoiceID") }
     }
+
+    // MARK: - Quality / Speed
 
     /// 0.0 = fastest/lowest quality, 1.0 = slowest/highest quality
     var qualitySlider: Double {
         didSet { UserDefaults.standard.set(qualitySlider, forKey: "qualitySlider") }
     }
 
-    /// Speech rate. AVSpeechUtterance range: 0.0–1.0
+    /// Speech rate for system voices. AVSpeechUtterance range: 0.0–1.0
     var speechRate: Float {
         Float(0.6 - 0.2 * qualitySlider)
     }
 
-    /// Pitch multiplier (1.0 = normal)
+    /// Pitch multiplier for system voices (1.0 = normal)
     var pitchMultiplier: Float {
         Float(0.9 + 0.2 * qualitySlider)
+    }
+
+    /// Speed multiplier for local models. Maps quality slider inversely.
+    var localModelSpeed: Float {
+        // Quality 0→1 maps to speed 1.3→0.8
+        Float(1.3 - 0.5 * qualitySlider)
+    }
+
+    /// Voice variant for local models.
+    var localModelVoice: String {
+        didSet { UserDefaults.standard.set(localModelVoice, forKey: "localModelVoice") }
     }
 
     var qualityPreset: QualityPreset {
@@ -82,41 +103,55 @@ final class TTSSettings {
         }
     }
 
-    /// Resolves the selected voice, falling back to the best available.
+    // MARK: - Resolved Values
+
+    /// Resolves the selected system voice.
     var resolvedVoice: AVSpeechSynthesisVoice? {
         if !selectedVoiceID.isEmpty,
            let voice = AVSpeechSynthesisVoice(identifier: selectedVoiceID) {
             return voice
         }
-        // Auto: pick based on quality slider
         return bestAutoVoice()
     }
 
-    /// The display name of the currently active voice.
+    /// Display name for the currently active engine/voice.
     var activeVoiceName: String {
+        if selectedEngine.isLocalModel {
+            return selectedEngine.displayName
+        }
         if let model = availableVoices.first(where: { $0.id == selectedVoiceID }) {
             return model.shortName
         }
         if let auto = bestAutoVoice() {
-            let model = VoiceModel.from(auto)
-            return "Auto — \(model.shortName)"
+            return "Auto — \(VoiceModel.from(auto).shortName)"
         }
-        return "Auto"
+        return "System (Auto)"
     }
 
+    // MARK: - Init
+
     private init() {
-        let stored = UserDefaults.standard.double(forKey: "qualitySlider")
-        self.qualitySlider = stored == 0 ? 0.5 : stored
+        let storedQuality = UserDefaults.standard.double(forKey: "qualitySlider")
+        self.qualitySlider = storedQuality == 0 ? 0.5 : storedQuality
         self.selectedVoiceID = UserDefaults.standard.string(forKey: "selectedVoiceID") ?? ""
+        self.localModelVoice = UserDefaults.standard.string(forKey: "localModelVoice") ?? "default"
+
+        if let engineRaw = UserDefaults.standard.string(forKey: "selectedEngine"),
+           let engine = TTSEngineKind(rawValue: engineRaw) {
+            self.selectedEngine = engine
+        } else {
+            self.selectedEngine = .system
+        }
+
         scanVoices()
     }
 
-    /// Rescans the system for available English voices.
+    // MARK: - Voice Discovery
+
     func scanVoices() {
         availableVoices = AVSpeechSynthesisVoice.speechVoices()
             .filter { $0.language.hasPrefix("en") }
             .sorted { lhs, rhs in
-                // Sort by quality (premium > enhanced > default), then name
                 if lhs.quality != rhs.quality {
                     return lhs.quality.rawValue > rhs.quality.rawValue
                 }
@@ -128,9 +163,7 @@ final class TTSSettings {
     private func bestAutoVoice() -> AVSpeechSynthesisVoice? {
         let voices = AVSpeechSynthesisVoice.speechVoices()
             .filter { $0.language.hasPrefix("en") }
-
         let wantPremium = qualitySlider > 0.3
-
         if wantPremium {
             if let v = voices.first(where: { $0.quality == .premium }) { return v }
             if let v = voices.first(where: { $0.quality == .enhanced }) { return v }

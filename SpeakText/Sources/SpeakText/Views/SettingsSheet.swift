@@ -4,52 +4,138 @@ import SwiftUI
 struct SettingsSheet: View {
     @Environment(\.dismiss) private var dismiss
     private let settings = TTSSettings.shared
+    @State private var installedModels: [String: Bool] = [:]
+    @State private var isCheckingModels = false
 
-    /// Group voices by quality tier for the picker sections.
+    /// Group system voices by quality tier.
     private var voicesByTier: [(tier: String, voices: [VoiceModel])] {
         let grouped = Dictionary(grouping: settings.availableVoices) { $0.qualityTier }
-        let order = ["Premium", "Enhanced", "Default"]
-        return order.compactMap { tier in
+        return ["Premium", "Enhanced", "Default"].compactMap { tier in
             guard let voices = grouped[tier], !voices.isEmpty else { return nil }
             return (tier: tier, voices: voices)
         }
     }
 
     var body: some View {
-        VStack(spacing: 20) {
+        VStack(spacing: 0) {
             Text("Settings")
                 .font(.title2.bold())
+                .padding(.top, 24)
+                .padding(.bottom, 12)
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    voicePickerSection
+                    enginePickerSection
                     Divider()
+
+                    if settings.selectedEngine == .system {
+                        systemVoiceSection
+                        Divider()
+                    } else {
+                        localModelInfoSection
+                        Divider()
+                    }
+
                     qualitySliderSection
                     Divider()
                     configSection
                     Divider()
                     aboutSection
                 }
+                .padding(.horizontal, 24)
             }
 
-            Button("Done") { dismiss() }
-                .keyboardShortcut(.defaultAction)
+            Divider()
+
+            HStack {
+                Spacer()
+                Button("Done") { dismiss() }
+                    .keyboardShortcut(.defaultAction)
+            }
+            .padding(16)
         }
-        .padding(24)
-        .frame(width: 480, height: 560)
-        .onAppear { settings.scanVoices() }
+        .frame(width: 520, height: 640)
+        .onAppear {
+            settings.scanVoices()
+            checkModels()
+        }
     }
 
-    // MARK: - Voice Picker
+    // MARK: - Engine Picker
 
     @ViewBuilder
-    private var voicePickerSection: some View {
+    private var enginePickerSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("TTS Engine")
+                .font(.headline)
+
+            Picker("Engine", selection: Bindable(settings).selectedEngine) {
+                Section("Built-in") {
+                    Text(TTSEngineKind.system.displayName)
+                        .tag(TTSEngineKind.system)
+                }
+
+                Section("Local AI Models") {
+                    ForEach(TTSEngineKind.allCases.filter(\.isLocalModel), id: \.self) { engine in
+                        HStack {
+                            Text(engine.displayName)
+                            if let installed = installedModels[engine.pythonModelID] {
+                                Text(installed ? "Installed" : "Not Installed")
+                                    .foregroundStyle(installed ? .green : .secondary)
+                            }
+                        }
+                        .tag(engine)
+                    }
+                }
+            }
+            .pickerStyle(.radioGroup)
+
+            // Description of selected engine
+            Text(settings.selectedEngine.modelDescription)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 2)
+
+            if settings.selectedEngine.isLocalModel {
+                let modelID = settings.selectedEngine.pythonModelID
+                if installedModels[modelID] == false {
+                    HStack(spacing: 6) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.orange)
+                        Text("This model is not installed. Run the setup script or install via pip.")
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                    }
+                    .padding(.top, 2)
+                }
+            }
+
+            HStack {
+                Button("Check Installed Models") {
+                    checkModels()
+                }
+                .disabled(isCheckingModels)
+
+                if isCheckingModels {
+                    ProgressView()
+                        .scaleEffect(0.5)
+                }
+            }
+            .padding(.top, 4)
+        }
+    }
+
+    // MARK: - System Voice Picker
+
+    @ViewBuilder
+    private var systemVoiceSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("Voice Model")
+                Text("System Voice")
                     .font(.headline)
                 Spacer()
-                Text("\(settings.availableVoices.count) voices available")
+                Text("\(settings.availableVoices.count) voices")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -59,7 +145,7 @@ struct SettingsSheet: View {
                     .tag("")
 
                 ForEach(voicesByTier, id: \.tier) { group in
-                    Section(header: Text(tierDescription(group.tier))) {
+                    Section(header: Text(tierLabel(group.tier))) {
                         ForEach(group.voices) { voice in
                             Text(voice.displayName)
                                 .tag(voice.id)
@@ -69,11 +155,38 @@ struct SettingsSheet: View {
             }
             .pickerStyle(.menu)
             .labelsHidden()
+        }
+    }
 
-            Text("Premium voices use Apple's neural TTS engine on Apple Silicon for the most natural speech. Enhanced voices are high-quality but faster. Default voices are lightweight and fastest.")
+    // MARK: - Local Model Info
+
+    @ViewBuilder
+    private var localModelInfoSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Model Voice")
+                .font(.headline)
+
+            TextField("Voice variant", text: Bindable(settings).localModelVoice)
+                .textFieldStyle(.roundedBorder)
+
+            Text("Voice variant name passed to the model. Use \"default\" for the model's default voice. Available variants depend on the model.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+
+            if !settings.selectedEngine.pipPackages.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Install command:")
+                        .font(.caption.bold())
+                    Text("pip install \(settings.selectedEngine.pipPackages.joined(separator: " "))")
+                        .font(.system(.caption, design: .monospaced))
+                        .textSelection(.enabled)
+                        .padding(6)
+                        .background(.quaternary)
+                        .clipShape(RoundedRectangle(cornerRadius: 4))
+                }
+                .padding(.top, 4)
+            }
         }
     }
 
@@ -100,7 +213,6 @@ struct SettingsSheet: View {
                 Spacer()
                 Text(settings.qualityPreset.rawValue)
                     .font(.caption.bold())
-                    .foregroundStyle(.primary)
                 Spacer()
                 Text("Higher Quality")
                     .font(.caption)
@@ -119,19 +231,32 @@ struct SettingsSheet: View {
 
             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 4) {
                 GridRow {
+                    Text("Engine:")
+                        .foregroundStyle(.secondary)
+                    Text(settings.selectedEngine.displayName)
+                }
+                GridRow {
                     Text("Active voice:")
                         .foregroundStyle(.secondary)
                     Text(settings.activeVoiceName)
                 }
-                GridRow {
-                    Text("Speech rate:")
-                        .foregroundStyle(.secondary)
-                    Text(String(format: "%.2f", settings.speechRate))
-                }
-                GridRow {
-                    Text("Pitch:")
-                        .foregroundStyle(.secondary)
-                    Text(String(format: "%.2f", settings.pitchMultiplier))
+                if settings.selectedEngine == .system {
+                    GridRow {
+                        Text("Speech rate:")
+                            .foregroundStyle(.secondary)
+                        Text(String(format: "%.2f", settings.speechRate))
+                    }
+                    GridRow {
+                        Text("Pitch:")
+                            .foregroundStyle(.secondary)
+                        Text(String(format: "%.2f", settings.pitchMultiplier))
+                    }
+                } else {
+                    GridRow {
+                        Text("Model speed:")
+                            .foregroundStyle(.secondary)
+                        Text(String(format: "%.2fx", settings.localModelSpeed))
+                    }
                 }
             }
             .font(.caption)
@@ -147,10 +272,13 @@ struct SettingsSheet: View {
                 .font(.headline)
 
             Text("""
-                SpeakText uses macOS text-to-speech voices that run entirely \
-                on-device. On Apple Silicon, premium and enhanced voices use the \
-                Neural Engine for natural-sounding AI-generated speech with no \
-                internet connection required.
+                SpeakText supports both macOS built-in voices and local AI \
+                models. Built-in voices use Apple's Neural Engine on Apple \
+                Silicon. Local AI models run via Python and offer different \
+                quality/speed characteristics.
+
+                To use local models, install Python 3 and the required pip \
+                packages. Run the included setup.sh script for guided installation.
 
                 Tip: Use Shift+Enter to insert a newline without triggering speech.
                 """)
@@ -162,11 +290,23 @@ struct SettingsSheet: View {
 
     // MARK: - Helpers
 
-    private func tierDescription(_ tier: String) -> String {
+    private func tierLabel(_ tier: String) -> String {
         switch tier {
         case "Premium": return "Premium (Neural AI)"
         case "Enhanced": return "Enhanced"
         default: return "Default (Fastest)"
+        }
+    }
+
+    private func checkModels() {
+        isCheckingModels = true
+        Task {
+            let runner = LocalModelRunner()
+            let result = await runner.checkAvailableModels()
+            await MainActor.run {
+                installedModels = result
+                isCheckingModels = false
+            }
         }
     }
 }
