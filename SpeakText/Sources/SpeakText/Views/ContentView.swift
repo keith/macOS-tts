@@ -1,0 +1,102 @@
+import SwiftUI
+
+struct ContentView: View {
+    @State private var text = ""
+    @State private var engine = SpeechEngine()
+    private let settings = TTSSettings.shared
+
+    var body: some View {
+        VStack(spacing: 0) {
+            // Main text editor area — looks like TextEdit
+            TextEditor(text: $text)
+                .font(.system(size: 15))
+                .scrollContentBackground(.visible)
+                .padding(4)
+                .onKeyPress(.return, phases: .down) { press in
+                    // Plain Enter (no modifiers) triggers speech.
+                    // Shift+Enter / Option+Enter insert a newline normally.
+                    guard press.modifiers.isEmpty else { return .ignored }
+                    speakText()
+                    return .handled
+                }
+
+            Divider()
+
+            // Bottom status bar
+            HStack(spacing: 12) {
+                statusLabel
+
+                if engine.state == .speaking || engine.state == .paused {
+                    ProgressView(value: engine.progress)
+                        .progressViewStyle(.linear)
+                        .frame(maxWidth: 200)
+                }
+
+                Spacer()
+
+                controlButtons
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(.bar)
+        }
+        .frame(minWidth: 400, minHeight: 300)
+    }
+
+    // MARK: - Subviews
+
+    @ViewBuilder
+    private var statusLabel: some View {
+        switch engine.state {
+        case .idle:
+            Text("Press Enter to speak")
+                .foregroundStyle(.secondary)
+                .font(.caption)
+        case .speaking:
+            Text("Speaking…")
+                .foregroundStyle(.green)
+                .font(.caption)
+        case .paused:
+            Text("Paused")
+                .foregroundStyle(.orange)
+                .font(.caption)
+        }
+    }
+
+    @ViewBuilder
+    private var controlButtons: some View {
+        if engine.state != .idle {
+            Button(action: { engine.togglePause() }) {
+                Image(systemName: engine.state == .paused ? "play.fill" : "pause.fill")
+            }
+            .buttonStyle(.borderless)
+            .help(engine.state == .paused ? "Resume" : "Pause")
+
+            Button(action: { engine.stop() }) {
+                Image(systemName: "stop.fill")
+            }
+            .buttonStyle(.borderless)
+            .help("Stop")
+        }
+
+        // Quality indicator
+        Text(settings.qualityPreset.rawValue)
+            .font(.caption2)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(.quaternary)
+            .clipShape(RoundedRectangle(cornerRadius: 4))
+    }
+
+    // MARK: - Actions
+
+    private func speakText() {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        engine.speak(trimmed, settings: settings)
+    }
+}
+
+#Preview {
+    ContentView()
+}
