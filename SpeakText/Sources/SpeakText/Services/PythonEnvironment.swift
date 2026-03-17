@@ -16,7 +16,7 @@ final class PythonEnvironment {
     }
 
     private(set) var status: Status = .notSetup
-    private(set) var installLog: String = ""
+    var installLog: String = ""
 
     // MARK: - Paths
 

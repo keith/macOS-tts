@@ -4,7 +4,9 @@ struct ContentView: View {
     var engine: SpeechEngine
     var hotKeyManager: GlobalHotKeyManager
     @State private var text = ""
+    @State private var showLog = false
     private let settings = TTSSettings.shared
+    private let pyEnv = PythonEnvironment.shared
 
     var body: some View {
         VStack(spacing: 0) {
@@ -18,6 +20,12 @@ struct ContentView: View {
                     speakText()
                     return .handled
                 }
+
+            // Log panel (collapsible)
+            if showLog {
+                Divider()
+                logPanel
+            }
 
             Divider()
 
@@ -40,6 +48,11 @@ struct ContentView: View {
             .background(.bar)
         }
         .frame(minWidth: 400, minHeight: 300)
+        .onChange(of: engine.state) { _, newState in
+            if case .error = newState, !pyEnv.installLog.isEmpty {
+                showLog = true
+            }
+        }
     }
 
     // MARK: - Subviews
@@ -81,11 +94,58 @@ struct ContentView: View {
                 .foregroundStyle(.orange)
                 .font(.caption)
         case .error(let msg):
-            Text(msg)
-                .foregroundStyle(.red)
+            HStack(spacing: 4) {
+                Text(msg)
+                    .foregroundStyle(.red)
+                    .font(.caption)
+                    .lineLimit(1)
+                    .help(msg)
+                Button {
+                    showLog.toggle()
+                } label: {
+                    Image(systemName: showLog ? "chevron.down" : "chevron.up")
+                        .font(.caption2)
+                }
+                .buttonStyle(.borderless)
+                .help(showLog ? "Hide log" : "Show log")
+            }
+        }
+    }
+
+    private var logPanel: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text("Log Output")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button("Clear") {
+                    pyEnv.installLog = ""
+                }
                 .font(.caption)
-                .lineLimit(1)
-                .help(msg)
+                .buttonStyle(.borderless)
+                Button {
+                    showLog = false
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.caption2)
+                }
+                .buttonStyle(.borderless)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+
+            ScrollView {
+                Text(pyEnv.installLog.isEmpty ? "No output" : pyEnv.installLog)
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 8)
+                    .padding(.bottom, 4)
+            }
+            .frame(maxHeight: 150)
+            .background(.background.opacity(0.5))
         }
     }
 
