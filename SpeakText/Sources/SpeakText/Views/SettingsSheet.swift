@@ -1,4 +1,5 @@
 import AVFoundation
+import KeyboardShortcuts
 import SwiftUI
 
 struct SettingsSheet: View {
@@ -6,6 +7,7 @@ struct SettingsSheet: View {
     private let settings = TTSSettings.shared
     @State private var installedModels: [String: Bool] = [:]
     @State private var isCheckingModels = false
+    @State private var accessibilityGranted = AccessibilityService.isAccessibilityEnabled
 
     /// Group system voices by quality tier.
     private var voicesByTier: [(tier: String, voices: [VoiceModel])] {
@@ -25,6 +27,8 @@ struct SettingsSheet: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
+                    globalHotKeySection
+                    Divider()
                     enginePickerSection
                     Divider()
 
@@ -54,10 +58,70 @@ struct SettingsSheet: View {
             }
             .padding(16)
         }
-        .frame(width: 520, height: 640)
+        .frame(width: 520, height: 700)
         .onAppear {
             settings.scanVoices()
             checkModels()
+            accessibilityGranted = AccessibilityService.isAccessibilityEnabled
+        }
+    }
+
+    // MARK: - Global Hotkey
+
+    @ViewBuilder
+    private var globalHotKeySection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Global Hotkey")
+                .font(.headline)
+
+            HStack {
+                Text("Speak selected text:")
+                KeyboardShortcuts.Recorder("", name: .speakSelection)
+            }
+
+            Text("Press this shortcut from any app to speak the currently selected text. Works system-wide.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            // Accessibility permission status
+            HStack(spacing: 6) {
+                Image(systemName: accessibilityGranted ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                    .foregroundStyle(accessibilityGranted ? .green : .orange)
+
+                if accessibilityGranted {
+                    Text("Accessibility permission granted")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text("Accessibility permission required to read selected text from other apps")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                }
+            }
+
+            if !accessibilityGranted {
+                HStack {
+                    Button("Grant Accessibility Permission") {
+                        AccessibilityService.requestAccessibility()
+                        // Recheck after a short delay
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                            accessibilityGranted = AccessibilityService.isAccessibilityEnabled
+                        }
+                    }
+
+                    Button("Open System Settings") {
+                        AccessibilityService.openAccessibilitySettings()
+                    }
+                    .buttonStyle(.link)
+                }
+            }
+
+            Button("Refresh Permission Status") {
+                accessibilityGranted = AccessibilityService.isAccessibilityEnabled
+            }
+            .font(.caption)
+            .buttonStyle(.link)
         }
     }
 
@@ -90,7 +154,6 @@ struct SettingsSheet: View {
             }
             .pickerStyle(.radioGroup)
 
-            // Description of selected engine
             Text(settings.selectedEngine.modelDescription)
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -277,8 +340,9 @@ struct SettingsSheet: View {
                 Silicon. Local AI models run via Python and offer different \
                 quality/speed characteristics.
 
-                To use local models, install Python 3 and the required pip \
-                packages. Run the included setup.sh script for guided installation.
+                Use the global hotkey to speak selected text from any app. \
+                Grant Accessibility permission so SpeakText can read the \
+                selection.
 
                 Tip: Use Shift+Enter to insert a newline without triggering speech.
                 """)

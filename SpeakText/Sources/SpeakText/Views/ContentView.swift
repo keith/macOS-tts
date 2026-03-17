@@ -1,8 +1,9 @@
 import SwiftUI
 
 struct ContentView: View {
+    var engine: SpeechEngine
+    var hotKeyManager: GlobalHotKeyManager
     @State private var text = ""
-    @State private var engine = SpeechEngine()
     private let settings = TTSSettings.shared
 
     var body: some View {
@@ -47,9 +48,15 @@ struct ContentView: View {
     private var statusLabel: some View {
         switch engine.state {
         case .idle:
-            Text("Press Enter to speak")
-                .foregroundStyle(.secondary)
-                .font(.caption)
+            if let error = hotKeyManager.lastError {
+                Text(error)
+                    .foregroundStyle(.orange)
+                    .font(.caption)
+            } else {
+                Text("Press Enter to speak")
+                    .foregroundStyle(.secondary)
+                    .font(.caption)
+            }
         case .generating:
             HStack(spacing: 4) {
                 ProgressView()
@@ -59,9 +66,16 @@ struct ContentView: View {
                     .font(.caption)
             }
         case .speaking:
-            Text("Speaking…")
-                .foregroundStyle(.green)
-                .font(.caption)
+            HStack(spacing: 4) {
+                Text("Speaking…")
+                    .foregroundStyle(.green)
+                    .font(.caption)
+                if hotKeyManager.lastGrabbedText != nil {
+                    Text("(from selection)")
+                        .foregroundStyle(.secondary)
+                        .font(.caption)
+                }
+            }
         case .paused:
             Text("Paused")
                 .foregroundStyle(.orange)
@@ -124,5 +138,5 @@ struct ContentView: View {
 }
 
 #Preview {
-    ContentView()
+    ContentView(engine: SpeechEngine(), hotKeyManager: GlobalHotKeyManager())
 }

@@ -3,10 +3,12 @@ import SwiftUI
 @main
 struct SpeakTextApp: App {
     @State private var showSettings = false
+    @State private var engine = SpeechEngine()
+    @State private var hotKeyManager = GlobalHotKeyManager()
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            ContentView(engine: engine, hotKeyManager: hotKeyManager)
                 .sheet(isPresented: $showSettings) {
                     SettingsSheet()
                 }
@@ -18,6 +20,12 @@ struct SpeakTextApp: App {
                         .keyboardShortcut(",", modifiers: .command)
                         .help("Settings (⌘,)")
                     }
+                }
+                .onAppear {
+                    hotKeyManager.configure(
+                        engine: engine,
+                        settings: TTSSettings.shared
+                    )
                 }
         }
         .windowStyle(.titleBar)
