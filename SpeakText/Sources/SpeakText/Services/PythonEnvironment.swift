@@ -204,18 +204,25 @@ final class PythonEnvironment {
                 let stderrData = stderrPipe.fileHandleForReading.readDataToEndOfFile()
                 let stderr = String(data: stderrData, encoding: .utf8) ?? ""
 
-                if !stderr.isEmpty {
-                    DispatchQueue.main.async {
-                        self?.appendLog(stderr)
-                    }
-                }
-
                 if process.terminationStatus != 0 {
+                    let code = process.terminationStatus
+                    var logLines = "Process exited with code \(code)"
+                    if !stderr.isEmpty {
+                        logLines += "\nstderr: \(stderr.trimmingCharacters(in: .whitespacesAndNewlines))"
+                    }
+                    if !output.isEmpty {
+                        logLines += "\nstdout: \(output.trimmingCharacters(in: .whitespacesAndNewlines))"
+                    }
+                    DispatchQueue.main.async { self?.appendLog(logLines) }
+
                     let msg = stderr.isEmpty
-                        ? "Process exited with code \(process.terminationStatus)"
+                        ? "Process exited with code \(code)"
                         : stderr.trimmingCharacters(in: .whitespacesAndNewlines)
                     continuation.resume(throwing: PythonEnvError.processFailed(msg))
                 } else {
+                    if !stderr.isEmpty {
+                        DispatchQueue.main.async { self?.appendLog(stderr) }
+                    }
                     continuation.resume(returning: output)
                 }
             }
