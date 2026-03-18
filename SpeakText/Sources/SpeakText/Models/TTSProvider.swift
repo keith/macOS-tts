@@ -4,7 +4,6 @@ import Foundation
 enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
     case system = "System"
     case kokoro = "Kokoro"
-    case piper = "Piper"
     case bark = "Bark"
     case f5tts = "F5-TTS"
     case outetts = "OuteTTS"
@@ -17,7 +16,6 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .system: return "macOS System (AVSpeech)"
         case .kokoro: return "Kokoro 82M"
-        case .piper: return "Piper"
         case .bark: return "Bark (Suno)"
         case .f5tts: return "F5-TTS (MLX)"
         case .outetts: return "OuteTTS"
@@ -32,8 +30,6 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
             return "Built-in macOS neural voices. No setup required. Streams instantly."
         case .kokoro:
             return "82M parameter model. Excellent quality-to-speed ratio. Fast on Apple Silicon via ONNX."
-        case .piper:
-            return "Ultra-fast lightweight TTS. Lowest latency of any local model."
         case .bark:
             return "Expressive generative audio model by Suno. Supports emotions, music, sound effects. Slower but most expressive."
         case .f5tts:
@@ -53,7 +49,6 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .system: return "system"
         case .kokoro: return "kokoro"
-        case .piper: return "piper"
         case .bark: return "bark"
         case .f5tts: return "f5tts"
         case .outetts: return "outetts"
@@ -71,7 +66,6 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .system: return []
         case .kokoro: return ["kokoro-onnx", "soundfile", "numpy"]
-        case .piper: return ["piper-tts==1.2.0"]
         case .bark: return ["suno-bark", "scipy", "numpy"]
         case .f5tts: return ["f5-tts-mlx"]
         case .outetts: return ["outetts"]
@@ -95,9 +89,6 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
             ("bf_isabella", "Isabella (British Female)"),
             ("bm_george", "George (British Male)"),
             ("bm_lewis", "Lewis (British Male)"),
-        ]
-        case .piper: return [
-            ("en_US-lessac-medium", "Lessac (US English, Medium)"),
         ]
         case .bark: return [
             ("v2/en_speaker_0", "Speaker 0"),
@@ -128,7 +119,6 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .system: return 0.0...1.0
         case .kokoro: return 0.4...0.8
-        case .piper: return 0.0...0.3
         case .bark: return 0.7...1.0
         case .f5tts: return 0.6...1.0
         case .outetts: return 0.5...0.9

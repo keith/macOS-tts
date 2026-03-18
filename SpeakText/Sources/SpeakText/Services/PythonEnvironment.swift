@@ -186,16 +186,6 @@ final class PythonEnvironment {
                 filename: "voices-v1.0.bin"
             ),
         ],
-        .piper: [
-            (
-                url: "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/lessac/medium/en_US-lessac-medium.onnx?download=true",
-                filename: "en_US-lessac-medium.onnx"
-            ),
-            (
-                url: "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/lessac/medium/en_US-lessac-medium.onnx.json?download=true",
-                filename: "en_US-lessac-medium.onnx.json"
-            ),
-        ],
     ]
 
     /// Download any model-specific files that haven't been fetched yet.
@@ -347,7 +337,6 @@ final class PythonEnvironment {
         available = {}
         models = {
             "kokoro": "kokoro_onnx",
-            "piper": "piper",
             "bark": "bark",
             "f5tts": "f5_tts_mlx",
             "outetts": "outetts",
@@ -373,19 +362,6 @@ final class PythonEnvironment {
         voice_name = voice if voice != "default" else "af_bella"
         samples, sample_rate = kokoro.create(text, voice=voice_name, speed=speed)
         sf.write(output, samples, sample_rate)
-
-    def generate_piper(text, output, speed, voice, models_dir=""):
-        import wave
-        from piper import PiperVoice
-        voice_name = voice if voice != "default" else "en_US-lessac-medium"
-        model_path = os.path.join(models_dir, voice_name + ".onnx") if models_dir else voice_name
-        piper_voice = PiperVoice.load(model_path)
-        with wave.open(output, "wb") as wav_file:
-            wav_file.setnchannels(1)
-            wav_file.setsampwidth(2)
-            wav_file.setframerate(piper_voice.config.sample_rate)
-            for audio_bytes in piper_voice.synthesize_stream_raw(text, length_scale=1.0 / max(speed, 0.1)):
-                wav_file.writeframes(audio_bytes)
 
     def generate_bark(text, output, speed, voice, models_dir=""):
         from bark import SAMPLE_RATE, generate_audio, preload_models
@@ -425,7 +401,6 @@ final class PythonEnvironment {
 
     GENERATORS = {
         "kokoro": generate_kokoro,
-        "piper": generate_piper,
         "bark": generate_bark,
         "f5tts": generate_f5tts,
         "outetts": generate_outetts,
