@@ -9,6 +9,7 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
     case f5tts = "F5-TTS"
     case outetts = "OuteTTS"
     case melo = "MeloTTS"
+    case chatterbox = "Chatterbox"
 
     var id: String { rawValue }
 
@@ -21,6 +22,7 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
         case .f5tts: return "F5-TTS (MLX)"
         case .outetts: return "OuteTTS"
         case .melo: return "MeloTTS"
+        case .chatterbox: return "Chatterbox (Resemble AI)"
         }
     }
 
@@ -40,6 +42,8 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
             return "LLM-based TTS using GGUF models. Good quality with llama.cpp backend."
         case .melo:
             return "Efficient multilingual TTS. Good balance of speed and quality."
+        case .chatterbox:
+            return "0.5B parameter zero-shot voice cloning TTS by Resemble AI. Expressive with emotion control. Supports voice cloning from reference audio."
         }
     }
 
@@ -54,6 +58,7 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
         case .f5tts: return "f5tts"
         case .outetts: return "outetts"
         case .melo: return "melo"
+        case .chatterbox: return "chatterbox"
         }
     }
 
@@ -71,6 +76,7 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
         case .f5tts: return ["f5-tts-mlx"]
         case .outetts: return ["outetts"]
         case .melo: return ["melotts"]
+        case .chatterbox: return ["chatterbox-tts"]
         }
     }
 
@@ -110,7 +116,7 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
             ("en_male_1", "Male 1"),
             ("en_female_1", "Female 1"),
         ]
-        case .f5tts, .melo: return []
+        case .f5tts, .melo, .chatterbox: return []
         }
     }
 
@@ -124,6 +130,7 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
         case .f5tts: return 0.6...1.0
         case .outetts: return 0.5...0.9
         case .melo: return 0.3...0.6
+        case .chatterbox: return 0.5...1.0
         }
     }
 }

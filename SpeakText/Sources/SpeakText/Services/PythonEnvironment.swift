@@ -355,6 +355,7 @@ final class PythonEnvironment {
             "bark": "bark",
             "f5tts": "f5_tts_mlx",
             "outetts": "outetts",
+            "chatterbox": "chatterbox",
             "melo": "melotts",
         }
         if model_name:
@@ -431,13 +432,22 @@ final class PythonEnvironment {
         speaker = list(speaker_ids.keys())[0] if voice == "default" else voice
         model.tts_to_file(text, speaker_ids[speaker], output, speed=speed)
 
+    def generate_chatterbox(text, output, speed, voice, models_dir=""):
+        import torchaudio as ta
+        from chatterbox.tts import ChatterboxTTS
+        device = "mps" if __import__("torch").backends.mps.is_available() else "cpu"
+        model = ChatterboxTTS.from_pretrained(device=device)
+        exaggeration = speed  # repurpose speed slider as expressiveness
+        wav = model.generate(text, exaggeration=exaggeration)
+        ta.save(output, wav, model.sr)
+
     GENERATORS = {
         "kokoro": generate_kokoro,
         "dia": generate_dia,
         "bark": generate_bark,
         "f5tts": generate_f5tts,
         "outetts": generate_outetts,
-
+        "chatterbox": generate_chatterbox,
         "melo": generate_melo,
     }
 
