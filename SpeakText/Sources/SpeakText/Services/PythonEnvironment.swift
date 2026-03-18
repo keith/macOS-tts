@@ -341,7 +341,7 @@ final class PythonEnvironment {
             "bark": "bark",
             "f5tts": "f5_tts_mlx",
             "outetts": "outetts",
-            "cosyvoice": "cosyvoice",
+
             "melo": "melotts",
         }
         for name, module in models.items():
@@ -400,15 +400,7 @@ final class PythonEnvironment {
         gen = interface.generate(text=text, speaker=speaker, temperature=0.1, max_length=4096)
         gen.save(output)
 
-    def generate_cosyvoice(text, output, speed, voice, models_dir=""):
-        from cosyvoice import CosyVoice
-        import torchaudio
-        model = CosyVoice("CosyVoice-300M-SFT")
-        speech_type = voice if voice != "default" else "English Female"
-        result = model.inference_sft(text, speech_type)
-        torchaudio.save(output, result["tts_speech"], 22050)
-
-    def generate_melo(text, output, speed, voice, models_dir=""):
+def generate_melo(text, output, speed, voice, models_dir=""):
         from melotts.api import TTS as MeloTTS
         model = MeloTTS(language="EN")
         speaker_ids = model.hps.data.spk2id
@@ -421,7 +413,7 @@ final class PythonEnvironment {
         "bark": generate_bark,
         "f5tts": generate_f5tts,
         "outetts": generate_outetts,
-        "cosyvoice": generate_cosyvoice,
+
         "melo": generate_melo,
     }
 

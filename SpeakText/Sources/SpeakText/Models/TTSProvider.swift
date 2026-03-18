@@ -8,7 +8,6 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
     case bark = "Bark"
     case f5tts = "F5-TTS"
     case outetts = "OuteTTS"
-    case cosyvoice = "CosyVoice"
     case melo = "MeloTTS"
 
     var id: String { rawValue }
@@ -21,7 +20,6 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
         case .bark: return "Bark (Suno)"
         case .f5tts: return "F5-TTS (MLX)"
         case .outetts: return "OuteTTS"
-        case .cosyvoice: return "CosyVoice (Qwen/Alibaba)"
         case .melo: return "MeloTTS"
         }
     }
@@ -40,8 +38,6 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
             return "High-quality TTS optimized for Apple Silicon via MLX. Natural prosody."
         case .outetts:
             return "LLM-based TTS using GGUF models. Good quality with llama.cpp backend."
-        case .cosyvoice:
-            return "Alibaba/Qwen team's TTS model. Multilingual, natural speech."
         case .melo:
             return "Efficient multilingual TTS. Good balance of speed and quality."
         }
@@ -57,7 +53,6 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
         case .bark: return "bark"
         case .f5tts: return "f5tts"
         case .outetts: return "outetts"
-        case .cosyvoice: return "cosyvoice"
         case .melo: return "melo"
         }
     }
@@ -75,7 +70,6 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
         case .bark: return ["suno-bark", "scipy", "numpy"]
         case .f5tts: return ["f5-tts-mlx"]
         case .outetts: return ["outetts"]
-        case .cosyvoice: return ["cosyvoice", "torch", "torchaudio"]
         case .melo: return ["melotts"]
         }
     }
@@ -116,10 +110,6 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
             ("en_male_1", "Male 1"),
             ("en_female_1", "Female 1"),
         ]
-        case .cosyvoice: return [
-            ("English Female", "English Female"),
-            ("English Male", "English Male"),
-        ]
         case .f5tts, .melo: return []
         }
     }
@@ -133,7 +123,6 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
         case .bark: return 0.7...1.0
         case .f5tts: return 0.6...1.0
         case .outetts: return 0.5...0.9
-        case .cosyvoice: return 0.6...1.0
         case .melo: return 0.3...0.6
         }
     }
