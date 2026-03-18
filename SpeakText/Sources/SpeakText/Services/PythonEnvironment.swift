@@ -395,7 +395,7 @@ final class PythonEnvironment {
 
     def generate_f5tts(text, output, speed, voice, models_dir=""):
         from f5_tts_mlx.generate import generate as f5_generate
-        f5_generate(text=text, output=output, speed=speed)
+        f5_generate(generation_text=text, output_path=output, speed=speed)
 
     def generate_outetts(text, output, speed, voice, models_dir=""):
         import outetts
