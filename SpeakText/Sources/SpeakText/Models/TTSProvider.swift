@@ -76,7 +76,7 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
         case .f5tts: return ["f5-tts-mlx"]
         case .outetts: return ["outetts"]
         case .melo: return ["melotts"]
-        case .chatterbox: return ["chatterbox-tts"]
+        case .chatterbox: return ["resemble-perth", "chatterbox-tts"]
         }
     }
 
