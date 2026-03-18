@@ -433,13 +433,25 @@ final class PythonEnvironment {
         model.tts_to_file(text, speaker_ids[speaker], output, speed=speed)
 
     def generate_chatterbox(text, output, speed, voice, models_dir=""):
+        import sys as _sys
+        def _log(msg):
+            print(msg, file=_sys.stderr, flush=True)
+        _log("[Chatterbox] Importing torch...")
+        import torch
+        _log("[Chatterbox] Importing torchaudio...")
         import torchaudio as ta
+        _log("[Chatterbox] Importing ChatterboxTTS...")
         from chatterbox.tts import ChatterboxTTS
-        device = "mps" if __import__("torch").backends.mps.is_available() else "cpu"
+        device = "mps" if torch.backends.mps.is_available() else "cpu"
+        _log(f"[Chatterbox] Using device: {device}")
+        _log("[Chatterbox] Loading model weights (this may take a moment on first run)...")
         model = ChatterboxTTS.from_pretrained(device=device)
+        _log(f"[Chatterbox] Model loaded. Generating speech ({len(text)} chars, exaggeration={speed:.2f})...")
         exaggeration = speed  # repurpose speed slider as expressiveness
         wav = model.generate(text, exaggeration=exaggeration)
+        _log(f"[Chatterbox] Saving audio to {output}...")
         ta.save(output, wav, model.sr)
+        _log("[Chatterbox] Done.")
 
     GENERATORS = {
         "kokoro": generate_kokoro,
