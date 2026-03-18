@@ -3,7 +3,7 @@ import Foundation
 
 /// Runs local AI TTS models via a Python subprocess and plays the resulting audio.
 /// Uses PythonEnvironment for the managed venv and uv-based package installation.
-@Observable
+@MainActor @Observable
 final class LocalModelRunner: NSObject {
 
     enum RunnerState: Equatable {

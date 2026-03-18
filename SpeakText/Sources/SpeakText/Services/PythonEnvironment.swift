@@ -3,7 +3,7 @@ import Foundation
 /// Manages a dedicated Python virtual environment for local TTS models.
 /// Uses vendored `uv` (bundled in the .app) to create venvs and install packages.
 /// Venv lives at ~/Library/Application Support/SpeakText/venv/
-@Observable
+@MainActor @Observable
 final class PythonEnvironment {
     static let shared = PythonEnvironment()
 
@@ -246,8 +246,11 @@ final class PythonEnvironment {
             process.standardOutput = stdoutPipe
             process.standardError = stderrPipe
 
-            // Stream stderr line-by-line into the log as it arrives
-            var stderrAccumulator = ""
+            // Stream stderr line-by-line into the log as it arrives.
+            // nonisolated(unsafe) silences Swift 6 concurrency warnings —
+            // access is serialised by the readabilityHandler / terminationHandler
+            // lifecycle (handler is nil'd before the termination handler reads).
+            nonisolated(unsafe) var stderrAccumulator = ""
             stderrPipe.fileHandleForReading.readabilityHandler = { [weak self] handle in
                 let data = handle.availableData
                 guard !data.isEmpty, let chunk = String(data: data, encoding: .utf8) else { return }
