@@ -440,6 +440,14 @@ final class PythonEnvironment {
         import torch
         _log("[Chatterbox] Importing torchaudio...")
         import torchaudio as ta
+        # perth (watermarking lib) needs torch at import time but chatterbox
+        # catches the ImportError and sets PerthImplicitWatermarker = None.
+        # Force-reload perth now that torch is available so the watermarker
+        # class is properly initialised.
+        _log("[Chatterbox] Initialising perth watermarker...")
+        import perth
+        import importlib
+        importlib.reload(perth)
         _log("[Chatterbox] Importing ChatterboxTTS...")
         from chatterbox.tts import ChatterboxTTS
         device = "mps" if torch.backends.mps.is_available() else "cpu"
