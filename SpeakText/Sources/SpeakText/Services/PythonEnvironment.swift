@@ -415,8 +415,17 @@ final class PythonEnvironment {
         write_wav(output, SAMPLE_RATE, audio_array)
 
     def generate_f5tts(text, output, speed, voice, models_dir=""):
+        import sys as _sys, contextlib, io
         from f5_tts_mlx.generate import generate as f5_generate
-        f5_generate(generation_text=text, output_path=output, speed=speed)
+        # f5-tts-mlx prints progress to stdout which corrupts the output
+        # path that the Swift host reads. Redirect stdout -> stderr while
+        # the library runs.
+        old_stdout = _sys.stdout
+        _sys.stdout = _sys.stderr
+        try:
+            f5_generate(generation_text=text, output_path=output, speed=speed)
+        finally:
+            _sys.stdout = old_stdout
 
     def generate_outetts(text, output, speed, voice, models_dir=""):
         import outetts
