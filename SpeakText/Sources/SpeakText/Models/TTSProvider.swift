@@ -48,8 +48,18 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
     }
 
     /// The Python model identifier passed to the inference script.
+    /// Must match the keys in the GENERATORS dict in the embedded Python script.
     var pythonModelID: String {
-        rawValue.lowercased()
+        switch self {
+        case .system: return "system"
+        case .kokoro: return "kokoro"
+        case .piper: return "piper"
+        case .bark: return "bark"
+        case .f5tts: return "f5tts"
+        case .outetts: return "outetts"
+        case .cosyvoice: return "cosyvoice"
+        case .melo: return "melo"
+        }
     }
 
     var isLocalModel: Bool {
