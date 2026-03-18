@@ -38,7 +38,7 @@ final class LocalModelRunner: NSObject {
         Task { @MainActor in
             do {
                 // Auto-setup venv + install if needed
-                try await pyEnv.ensureVenv()
+                try await pyEnv.ensureVenv(for: model)
                 try await pyEnv.installPackages(for: model)
 
                 let outputPath = try await generate(
@@ -152,8 +152,7 @@ final class LocalModelRunner: NSObject {
 
 // MARK: - AVAudioPlayerDelegate
 
-@MainActor
-extension LocalModelRunner: AVAudioPlayerDelegate {
+extension LocalModelRunner: @preconcurrency AVAudioPlayerDelegate {
     func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
         playbackTimer?.invalidate()
         state = .idle

@@ -140,8 +140,7 @@ final class SpeechEngine: NSObject {
 
 // MARK: - AVSpeechSynthesizerDelegate
 
-@MainActor
-extension SpeechEngine: AVSpeechSynthesizerDelegate {
+extension SpeechEngine: @preconcurrency AVSpeechSynthesizerDelegate {
     func speechSynthesizer(
         _ synthesizer: AVSpeechSynthesizer,
         willSpeakRangeOfSpeechString characterRange: NSRange,

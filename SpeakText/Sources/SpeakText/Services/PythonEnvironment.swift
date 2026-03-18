@@ -389,7 +389,7 @@ final class PythonEnvironment {
     def generate_dia(text, output, speed, voice, models_dir=""):
         from dia.model import Dia
         import soundfile as sf
-        model = Dia.from_pretrained("nari-labs/Dia-1.6B")
+        model = Dia.from_pretrained("nari-labs/Dia-1.6B", compute_dtype="float32")
         if voice == "default" or voice == "dialogue":
             if "[S1]" not in text and "[S2]" not in text:
                 text = "[S1] " + text

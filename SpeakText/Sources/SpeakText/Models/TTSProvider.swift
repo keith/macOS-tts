@@ -66,7 +66,7 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .system: return []
         case .kokoro: return ["kokoro-onnx", "soundfile", "numpy"]
-        case .dia: return ["nari-tts @ git+https://github.com/nari-labs/dia.git", "soundfile", "numpy"]
+        case .dia: return ["torch", "torchaudio", "nari-tts @ git+https://github.com/nari-labs/dia.git", "soundfile", "numpy"]
         case .bark: return ["suno-bark", "scipy", "numpy"]
         case .f5tts: return ["f5-tts-mlx"]
         case .outetts: return ["outetts"]
