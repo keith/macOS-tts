@@ -46,18 +46,28 @@ def check_available():
     sys.exit(0)
 
 
-def generate_kokoro(text: str, output: str, speed: float, voice: str):
+def generate_kokoro(text: str, output: str, speed: float, voice: str, models_dir: str = ""):
     from kokoro_onnx import Kokoro
     import soundfile as sf
     import numpy as np
 
-    kokoro = Kokoro("kokoro-v0_19.onnx", "voices.bin")
+    model_path = os.path.join(models_dir, "kokoro-v0_19.onnx") if models_dir else "kokoro-v0_19.onnx"
+    voices_path = os.path.join(models_dir, "voices.bin") if models_dir else "voices.bin"
+
+    if not os.path.isfile(voices_path):
+        raise FileNotFoundError(
+            f"Voices file not found at {voices_path}\n"
+            "You can download the voices file using the following command:\n"
+            "wget https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin"
+        )
+
+    kokoro = Kokoro(model_path, voices_path)
     voice_name = voice if voice != "default" else "af_bella"
     samples, sample_rate = kokoro.create(text, voice=voice_name, speed=speed)
     sf.write(output, samples, sample_rate)
 
 
-def generate_piper(text: str, output: str, speed: float, voice: str):
+def generate_piper(text: str, output: str, speed: float, voice: str, models_dir: str = ""):
     import wave
     from piper import PiperVoice
 
@@ -68,7 +78,7 @@ def generate_piper(text: str, output: str, speed: float, voice: str):
         piper_voice.synthesize(text, wav_file, length_scale=1.0 / max(speed, 0.1))
 
 
-def generate_bark(text: str, output: str, speed: float, voice: str):
+def generate_bark(text: str, output: str, speed: float, voice: str, models_dir: str = ""):
     from bark import SAMPLE_RATE, generate_audio, preload_models
     from scipy.io.wavfile import write as write_wav
     import numpy as np
@@ -81,13 +91,13 @@ def generate_bark(text: str, output: str, speed: float, voice: str):
     write_wav(output, SAMPLE_RATE, audio_array)
 
 
-def generate_f5tts(text: str, output: str, speed: float, voice: str):
+def generate_f5tts(text: str, output: str, speed: float, voice: str, models_dir: str = ""):
     from f5_tts_mlx import generate as f5_generate
 
     f5_generate(text=text, output=output, speed=speed)
 
 
-def generate_outetts(text: str, output: str, speed: float, voice: str):
+def generate_outetts(text: str, output: str, speed: float, voice: str, models_dir: str = ""):
     import outetts
 
     interface = outetts.InterfaceGGUF(
@@ -99,7 +109,7 @@ def generate_outetts(text: str, output: str, speed: float, voice: str):
     gen.save(output)
 
 
-def generate_cosyvoice(text: str, output: str, speed: float, voice: str):
+def generate_cosyvoice(text: str, output: str, speed: float, voice: str, models_dir: str = ""):
     from cosyvoice import CosyVoice
     import torchaudio
 
@@ -109,7 +119,7 @@ def generate_cosyvoice(text: str, output: str, speed: float, voice: str):
     torchaudio.save(output, result["tts_speech"], 22050)
 
 
-def generate_melo(text: str, output: str, speed: float, voice: str):
+def generate_melo(text: str, output: str, speed: float, voice: str, models_dir: str = ""):
     from melotts.api import TTS as MeloTTS
 
     model = MeloTTS(language="EN")
@@ -151,6 +161,8 @@ def main():
         print("ERROR: No text provided")
         sys.exit(1)
 
+    models_dir = request.get("models_dir", "")
+
     if not output:
         fd, output = tempfile.mkstemp(suffix=".wav", prefix="speaktext_")
         os.close(fd)
@@ -160,7 +172,7 @@ def main():
         sys.exit(1)
 
     try:
-        GENERATORS[model](text, output, speed, voice)
+        GENERATORS[model](text, output, speed, voice, models_dir=models_dir)
         print(output)
     except ImportError as e:
         print(f"ERROR: Model '{model}' not installed. {e}")

@@ -100,6 +100,7 @@ final class LocalModelRunner: NSObject {
             "quality": quality,
             "voice": voice,
             "output": outputPath,
+            "models_dir": pyEnv.modelsDir.path,
         ]
 
         let jsonData = try JSONSerialization.data(withJSONObject: request)

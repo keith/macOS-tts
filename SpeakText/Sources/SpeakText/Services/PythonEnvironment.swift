@@ -29,6 +29,9 @@ final class PythonEnvironment {
     /// ~/Library/Application Support/SpeakText/venv/
     var venvDir: URL { appSupportDir.appendingPathComponent("venv", isDirectory: true) }
 
+    /// ~/Library/Application Support/SpeakText/models/
+    var modelsDir: URL { appSupportDir.appendingPathComponent("models", isDirectory: true) }
+
     /// Python executable inside the venv.
     var pythonPath: String { venvDir.appendingPathComponent("bin/python3").path }
 
@@ -147,6 +150,10 @@ final class PythonEnvironment {
         )
 
         appendLog("\(engine.displayName) installed successfully.")
+
+        // Download model-specific files (e.g. voices.bin for Kokoro)
+        try await downloadModelFiles(for: engine)
+
         status = .ready
     }
 
@@ -165,6 +172,56 @@ final class PythonEnvironment {
             appendLog("Check failed: \(error.localizedDescription)")
         }
         return [:]
+    }
+
+    // MARK: - Model File Downloads
+
+    /// URLs for model files that need to be downloaded per engine.
+    private static let modelFileURLs: [TTSEngineKind: [(url: String, filename: String)]] = [
+        .kokoro: [
+            (
+                url: "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v0_19.onnx",
+                filename: "kokoro-v0_19.onnx"
+            ),
+            (
+                url: "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin",
+                filename: "voices.bin"
+            ),
+        ],
+    ]
+
+    /// Download any model-specific files that haven't been fetched yet.
+    private func downloadModelFiles(for engine: TTSEngineKind) async throws {
+        guard let files = Self.modelFileURLs[engine] else { return }
+
+        // Ensure models directory exists
+        try FileManager.default.createDirectory(
+            at: modelsDir, withIntermediateDirectories: true
+        )
+
+        for file in files {
+            let dest = modelsDir.appendingPathComponent(file.filename)
+            if FileManager.default.fileExists(atPath: dest.path) {
+                appendLog("Model file \(file.filename) already exists, skipping download.")
+                continue
+            }
+
+            guard let url = URL(string: file.url) else { continue }
+
+            appendLog("Downloading \(file.filename)...")
+            status = .installing("Downloading \(file.filename)")
+
+            let (tempURL, response) = try await URLSession.shared.download(from: url)
+
+            if let httpResponse = response as? HTTPURLResponse, httpResponse.statusCode != 200 {
+                let msg = "Failed to download \(file.filename): HTTP \(httpResponse.statusCode)"
+                appendLog(msg)
+                throw PythonEnvError.processFailed(msg)
+            }
+
+            try FileManager.default.moveItem(at: tempURL, to: dest)
+            appendLog("\(file.filename) downloaded successfully.")
+        }
     }
 
     // MARK: - Process Runner
