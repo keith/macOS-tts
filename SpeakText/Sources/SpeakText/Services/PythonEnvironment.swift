@@ -394,7 +394,7 @@ final class PythonEnvironment {
         write_wav(output, SAMPLE_RATE, audio_array)
 
     def generate_f5tts(text, output, speed, voice, models_dir=""):
-        from f5_tts_mlx import generate as f5_generate
+        from f5_tts_mlx.generate import generate as f5_generate
         f5_generate(text=text, output=output, speed=speed)
 
     def generate_outetts(text, output, speed, voice, models_dir=""):
