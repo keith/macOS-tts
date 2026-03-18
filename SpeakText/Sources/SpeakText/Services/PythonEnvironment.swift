@@ -440,14 +440,17 @@ final class PythonEnvironment {
         import torch
         _log("[Chatterbox] Importing torchaudio...")
         import torchaudio as ta
-        # perth (watermarking lib) needs torch at import time but chatterbox
-        # catches the ImportError and sets PerthImplicitWatermarker = None.
-        # Force-reload perth now that torch is available so the watermarker
-        # class is properly initialised.
+        # perth (watermarking lib) needs torch at import time but its
+        # PerthImplicitWatermarker silently becomes None if torch was missing
+        # when perth was first imported. Flush all cached perth modules so the
+        # next import picks up torch correctly.
         _log("[Chatterbox] Initialising perth watermarker...")
+        import sys as _s
+        for key in [k for k in _s.modules if k == "perth" or k.startswith("perth.")]:
+            del _s.modules[key]
         import perth
-        import importlib
-        importlib.reload(perth)
+        if perth.PerthImplicitWatermarker is None:
+            raise ImportError("perth.PerthImplicitWatermarker is still None after reimport — resemble-perth may not support this platform")
         _log("[Chatterbox] Importing ChatterboxTTS...")
         from chatterbox.tts import ChatterboxTTS
         device = "mps" if torch.backends.mps.is_available() else "cpu"
