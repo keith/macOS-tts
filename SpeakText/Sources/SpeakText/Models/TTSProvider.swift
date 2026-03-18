@@ -70,6 +70,49 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
         }
     }
 
+    /// Known voice options for this engine. Empty means free-form text input.
+    var availableVoices: [(id: String, label: String)] {
+        switch self {
+        case .system: return [] // handled separately via AVSpeechSynthesisVoice
+        case .kokoro: return [
+            ("af_bella", "Bella (Female)"),
+            ("af_sarah", "Sarah (Female)"),
+            ("af_nicole", "Nicole (Female)"),
+            ("af_sky", "Sky (Female)"),
+            ("am_adam", "Adam (Male)"),
+            ("am_michael", "Michael (Male)"),
+            ("bf_emma", "Emma (British Female)"),
+            ("bf_isabella", "Isabella (British Female)"),
+            ("bm_george", "George (British Male)"),
+            ("bm_lewis", "Lewis (British Male)"),
+        ]
+        case .piper: return [
+            ("en_US-lessac-medium", "Lessac (US English, Medium)"),
+        ]
+        case .bark: return [
+            ("v2/en_speaker_0", "Speaker 0"),
+            ("v2/en_speaker_1", "Speaker 1"),
+            ("v2/en_speaker_2", "Speaker 2"),
+            ("v2/en_speaker_3", "Speaker 3"),
+            ("v2/en_speaker_4", "Speaker 4"),
+            ("v2/en_speaker_5", "Speaker 5"),
+            ("v2/en_speaker_6", "Speaker 6"),
+            ("v2/en_speaker_7", "Speaker 7"),
+            ("v2/en_speaker_8", "Speaker 8"),
+            ("v2/en_speaker_9", "Speaker 9"),
+        ]
+        case .outetts: return [
+            ("en_male_1", "Male 1"),
+            ("en_female_1", "Female 1"),
+        ]
+        case .cosyvoice: return [
+            ("English Female", "English Female"),
+            ("English Male", "English Male"),
+        ]
+        case .f5tts, .melo: return []
+        }
+    }
+
     /// Recommended quality range (0-1) where this model shines.
     var recommendedQuality: ClosedRange<Double> {
         switch self {

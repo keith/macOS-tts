@@ -186,6 +186,16 @@ final class PythonEnvironment {
                 filename: "voices-v1.0.bin"
             ),
         ],
+        .piper: [
+            (
+                url: "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/lessac/medium/en_US-lessac-medium.onnx?download=true",
+                filename: "en_US-lessac-medium.onnx"
+            ),
+            (
+                url: "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/lessac/medium/en_US-lessac-medium.onnx.json?download=true",
+                filename: "en_US-lessac-medium.onnx.json"
+            ),
+        ],
     ]
 
     /// Download any model-specific files that haven't been fetched yet.
@@ -368,7 +378,8 @@ final class PythonEnvironment {
         import wave
         from piper import PiperVoice
         voice_name = voice if voice != "default" else "en_US-lessac-medium"
-        piper_voice = PiperVoice.load(voice_name)
+        model_path = os.path.join(models_dir, voice_name + ".onnx") if models_dir else voice_name
+        piper_voice = PiperVoice.load(model_path)
         with wave.open(output, "wb") as wav_file:
             piper_voice.synthesize(text, wav_file, length_scale=1.0 / max(speed, 0.1))
 
