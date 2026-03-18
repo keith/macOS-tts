@@ -4,6 +4,7 @@ import Foundation
 enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
     case system = "System"
     case kokoro = "Kokoro"
+    case dia = "Dia"
     case bark = "Bark"
     case f5tts = "F5-TTS"
     case outetts = "OuteTTS"
@@ -16,6 +17,7 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .system: return "macOS System (AVSpeech)"
         case .kokoro: return "Kokoro 82M"
+        case .dia: return "Dia 1.6B (Nari Labs)"
         case .bark: return "Bark (Suno)"
         case .f5tts: return "F5-TTS (MLX)"
         case .outetts: return "OuteTTS"
@@ -30,6 +32,8 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
             return "Built-in macOS neural voices. No setup required. Streams instantly."
         case .kokoro:
             return "82M parameter model. Excellent quality-to-speed ratio. Fast on Apple Silicon via ONNX."
+        case .dia:
+            return "1.6B parameter dialogue TTS by Nari Labs. Ultra-realistic two-speaker dialogue with emotion and nonverbal sounds. Requires GPU."
         case .bark:
             return "Expressive generative audio model by Suno. Supports emotions, music, sound effects. Slower but most expressive."
         case .f5tts:
@@ -49,6 +53,7 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .system: return "system"
         case .kokoro: return "kokoro"
+        case .dia: return "dia"
         case .bark: return "bark"
         case .f5tts: return "f5tts"
         case .outetts: return "outetts"
@@ -66,6 +71,7 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .system: return []
         case .kokoro: return ["kokoro-onnx", "soundfile", "numpy"]
+        case .dia: return ["dia-tts", "soundfile", "numpy"]
         case .bark: return ["suno-bark", "scipy", "numpy"]
         case .f5tts: return ["f5-tts-mlx"]
         case .outetts: return ["outetts"]
@@ -89,6 +95,10 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
             ("bf_isabella", "Isabella (British Female)"),
             ("bm_george", "George (British Male)"),
             ("bm_lewis", "Lewis (British Male)"),
+        ]
+        case .dia: return [
+            ("dialogue", "Dialogue ([S1]/[S2] tags)"),
+            ("single", "Single Speaker ([S1] only)"),
         ]
         case .bark: return [
             ("v2/en_speaker_0", "Speaker 0"),
@@ -119,6 +129,7 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .system: return 0.0...1.0
         case .kokoro: return 0.4...0.8
+        case .dia: return 0.7...1.0
         case .bark: return 0.7...1.0
         case .f5tts: return 0.6...1.0
         case .outetts: return 0.5...0.9

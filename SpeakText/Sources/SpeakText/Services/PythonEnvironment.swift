@@ -337,6 +337,7 @@ final class PythonEnvironment {
         available = {}
         models = {
             "kokoro": "kokoro_onnx",
+            "dia": "dia",
             "bark": "bark",
             "f5tts": "f5_tts_mlx",
             "outetts": "outetts",
@@ -362,6 +363,19 @@ final class PythonEnvironment {
         voice_name = voice if voice != "default" else "af_bella"
         samples, sample_rate = kokoro.create(text, voice=voice_name, speed=speed)
         sf.write(output, samples, sample_rate)
+
+    def generate_dia(text, output, speed, voice, models_dir=""):
+        from dia.model import Dia
+        import soundfile as sf
+        model = Dia.from_pretrained("nari-labs/Dia-1.6B")
+        if voice == "default" or voice == "dialogue":
+            if "[S1]" not in text and "[S2]" not in text:
+                text = "[S1] " + text
+        elif voice == "single":
+            if "[S1]" not in text:
+                text = "[S1] " + text
+        audio = model.generate(text)
+        sf.write(output, audio, 44100)
 
     def generate_bark(text, output, speed, voice, models_dir=""):
         from bark import SAMPLE_RATE, generate_audio, preload_models
@@ -401,6 +415,7 @@ final class PythonEnvironment {
 
     GENERATORS = {
         "kokoro": generate_kokoro,
+        "dia": generate_dia,
         "bark": generate_bark,
         "f5tts": generate_f5tts,
         "outetts": generate_outetts,
