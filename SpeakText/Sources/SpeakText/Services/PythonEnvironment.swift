@@ -346,7 +346,7 @@ final class PythonEnvironment {
     // swiftlint:disable:next line_length
     static let embeddedScript = """
     #!/usr/bin/env python3
-    import json, sys, os, tempfile, importlib
+    import json, sys, os, tempfile, importlib, traceback
 
     def check_available(model_name=None):
         models = {
@@ -473,6 +473,7 @@ final class PythonEnvironment {
             print(f"ERROR: Model '{model}' not installed. {e}")
             sys.exit(1)
         except Exception as e:
+            traceback.print_exc(file=sys.stderr)
             print(f"ERROR: Generation failed: {e}")
             sys.exit(1)
 
