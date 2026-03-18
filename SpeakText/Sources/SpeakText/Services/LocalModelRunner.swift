@@ -107,9 +107,10 @@ final class LocalModelRunner: NSObject {
         let jsonString = String(data: jsonData, encoding: .utf8) ?? "{}"
 
         let output = try await pyEnv.run(
-            pyEnv.pythonPath,
+            pyEnv.pythonPath(for: model),
             args: [pyEnv.scriptPath],
-            stdin: jsonString
+            stdin: jsonString,
+            forEngine: model
         )
         let trimmed = output.trimmingCharacters(in: .whitespacesAndNewlines)
 

@@ -26,18 +26,20 @@ final class PythonEnvironment {
             .appendingPathComponent("SpeakText", isDirectory: true)
     }
 
-    /// ~/Library/Application Support/SpeakText/venv/
-    var venvDir: URL { appSupportDir.appendingPathComponent("venv", isDirectory: true) }
+    /// ~/Library/Application Support/SpeakText/venv/<engine>/
+    func venvDir(for engine: TTSEngineKind) -> URL {
+        appSupportDir.appendingPathComponent("venvs", isDirectory: true)
+            .appendingPathComponent(engine.pythonModelID, isDirectory: true)
+    }
 
-    /// ~/Library/Application Support/SpeakText/models/
-    var modelsDir: URL { appSupportDir.appendingPathComponent("models", isDirectory: true) }
+    /// Python executable inside a per-model venv.
+    func pythonPath(for engine: TTSEngineKind) -> String {
+        venvDir(for: engine).appendingPathComponent("bin/python3").path
+    }
 
-    /// Python executable inside the venv.
-    var pythonPath: String { venvDir.appendingPathComponent("bin/python3").path }
-
-    /// Whether the venv exists and has a working Python.
-    var isVenvReady: Bool {
-        FileManager.default.fileExists(atPath: pythonPath)
+    /// Whether a per-model venv exists and has a working Python.
+    func isVenvReady(for engine: TTSEngineKind) -> Bool {
+        FileManager.default.fileExists(atPath: pythonPath(for: engine))
     }
 
     /// Path to the vendored uv binary.
@@ -79,13 +81,12 @@ final class PythonEnvironment {
         appSupportDir.appendingPathComponent("tts_generate.py").path
     }
 
+    /// ~/Library/Application Support/SpeakText/models/
+    var modelsDir: URL { appSupportDir.appendingPathComponent("models", isDirectory: true) }
+
     // MARK: - Setup
 
-    private init() {
-        if isVenvReady {
-            status = .ready
-        }
-    }
+    private init() {}
 
     /// Write the embedded TTS inference script to app support directory.
     func writeScript() throws {
@@ -97,18 +98,21 @@ final class PythonEnvironment {
         )
     }
 
-    /// Ensure the venv exists. Creates it if needed.
-    func ensureVenv() async throws {
+    /// Ensure the per-model venv exists. Creates it if needed.
+    func ensureVenv(for engine: TTSEngineKind) async throws {
         // Always (re-)write the inference script so updates propagate
         try writeScript()
 
-        if isVenvReady {
+        let venv = venvDir(for: engine)
+        let python = pythonPath(for: engine)
+
+        if isVenvReady(for: engine) {
             status = .ready
             return
         }
 
         status = .creatingVenv
-        appendLog("Creating Python virtual environment at \(venvDir.path)...")
+        appendLog("Creating Python virtual environment for \(engine.displayName) at \(venv.path)...")
 
         // Create app support directory and write the inference script
         try FileManager.default.createDirectory(
@@ -117,11 +121,11 @@ final class PythonEnvironment {
         try writeScript()
 
         // Create venv with uv
-        try await run(uvPath, args: ["venv", "--python", "3.11", venvDir.path])
-        appendLog("Virtual environment created.")
+        try await run(uvPath, args: ["venv", "--python", "3.11", venv.path])
+        appendLog("Virtual environment created for \(engine.displayName).")
 
-        guard isVenvReady else {
-            let msg = "Failed to create venv — python3 not found at \(pythonPath)"
+        guard isVenvReady(for: engine) else {
+            let msg = "Failed to create venv — python3 not found at \(python)"
             status = .error(msg)
             throw PythonEnvError.venvCreationFailed(msg)
         }
@@ -129,14 +133,16 @@ final class PythonEnvironment {
         status = .ready
     }
 
-    /// Install packages for a specific engine into the venv.
+    /// Install packages for a specific engine into its dedicated venv.
     func installPackages(for engine: TTSEngineKind) async throws {
         guard engine.isLocalModel else { return }
 
-        try await ensureVenv()
+        try await ensureVenv(for: engine)
 
         let packages = engine.pipPackages
         guard !packages.isEmpty else { return }
+
+        let python = pythonPath(for: engine)
 
         status = .installing(engine.displayName)
         appendLog("Installing \(engine.displayName) packages: \(packages.joined(separator: ", "))...")
@@ -144,7 +150,7 @@ final class PythonEnvironment {
         // uv pip install --python <venv-python> <packages...>
         try await run(
             uvPath,
-            args: ["pip", "install", "--python", pythonPath] + packages
+            args: ["pip", "install", "--python", python] + packages
         )
 
         appendLog("\(engine.displayName) installed successfully.")
@@ -155,21 +161,24 @@ final class PythonEnvironment {
         status = .ready
     }
 
-    /// Check which models have their packages installed in the venv.
+    /// Check which models have their packages installed by probing each per-model venv.
     func checkInstalledModels() async -> [String: Bool] {
-        guard isVenvReady else { return [:] }
-
-        // Run the check script with our venv python
-        do {
-            let output = try await run(pythonPath, args: [scriptPath, "--check"])
-            if let data = output.data(using: .utf8),
-               let dict = try JSONSerialization.jsonObject(with: data) as? [String: Bool] {
-                return dict
+        var results: [String: Bool] = [:]
+        for engine in TTSEngineKind.allCases where engine.isLocalModel {
+            let python = pythonPath(for: engine)
+            guard isVenvReady(for: engine) else {
+                results[engine.pythonModelID] = false
+                continue
             }
-        } catch {
-            appendLog("Check failed: \(error.localizedDescription)")
+            do {
+                let output = try await run(python, args: [scriptPath, "--check", engine.pythonModelID],
+                                           forEngine: engine)
+                results[engine.pythonModelID] = output.trimmingCharacters(in: .whitespacesAndNewlines) == "true"
+            } catch {
+                results[engine.pythonModelID] = false
+            }
         }
-        return [:]
+        return results
     }
 
     // MARK: - Model File Downloads
@@ -225,7 +234,8 @@ final class PythonEnvironment {
     // MARK: - Process Runner
 
     @discardableResult
-    func run(_ executable: String, args: [String], stdin: String? = nil) async throws -> String {
+    func run(_ executable: String, args: [String], stdin: String? = nil,
+             forEngine engine: TTSEngineKind? = nil) async throws -> String {
         try await withCheckedThrowingContinuation { continuation in
             let process = Process()
             process.executableURL = URL(fileURLWithPath: executable)
@@ -233,12 +243,14 @@ final class PythonEnvironment {
 
             // Clean environment — don't inherit user's PYTHONPATH etc.
             var env = ProcessInfo.processInfo.environment
-            env["VIRTUAL_ENV"] = venvDir.path
+            let venv = engine.map { venvDir(for: $0) }
+            if let venv {
+                env["VIRTUAL_ENV"] = venv.path
+                let venvBin = venv.appendingPathComponent("bin").path
+                env["PATH"] = "\(venvBin):\(env["PATH"] ?? "/usr/bin")"
+            }
             env.removeValue(forKey: "PYTHONPATH")
             env.removeValue(forKey: "PYTHONHOME")
-            // Prepend venv bin to PATH
-            let venvBin = venvDir.appendingPathComponent("bin").path
-            env["PATH"] = "\(venvBin):\(env["PATH"] ?? "/usr/bin")"
             process.environment = env
 
             let stdoutPipe = Pipe()
@@ -336,24 +348,31 @@ final class PythonEnvironment {
     #!/usr/bin/env python3
     import json, sys, os, tempfile, importlib
 
-    def check_available():
-        available = {}
+    def check_available(model_name=None):
         models = {
             "kokoro": "kokoro_onnx",
             "dia": "dia",
             "bark": "bark",
             "f5tts": "f5_tts_mlx",
             "outetts": "outetts",
-
             "melo": "melotts",
         }
-        for name, module in models.items():
+        if model_name:
+            module = models.get(model_name, model_name)
             try:
                 importlib.import_module(module.split(".")[0])
-                available[name] = True
+                print("true")
             except ImportError:
-                available[name] = False
-        print(json.dumps(available))
+                print("false")
+        else:
+            available = {}
+            for name, module in models.items():
+                try:
+                    importlib.import_module(module.split(".")[0])
+                    available[name] = True
+                except ImportError:
+                    available[name] = False
+            print(json.dumps(available))
         sys.exit(0)
 
     def generate_kokoro(text, output, speed, voice, models_dir=""):
@@ -424,7 +443,8 @@ final class PythonEnvironment {
 
     def main():
         if len(sys.argv) > 1 and sys.argv[1] == "--check":
-            check_available()
+            model_name = sys.argv[2] if len(sys.argv) > 2 else None
+            check_available(model_name)
             return
         try:
             request = json.loads(sys.stdin.read())

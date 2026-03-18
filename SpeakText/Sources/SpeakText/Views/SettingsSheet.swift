@@ -293,15 +293,16 @@ struct SettingsSheet: View {
                     Text("Venv:")
                         .foregroundStyle(.secondary)
                     HStack(spacing: 4) {
-                        Image(systemName: pyEnv.isVenvReady ? "checkmark.circle.fill" : "circle")
-                            .foregroundStyle(pyEnv.isVenvReady ? Color.green : Color.secondary)
-                        Text(pyEnv.isVenvReady ? "Ready" : "Not created")
+                        let ready = pyEnv.isVenvReady(for: settings.selectedEngine)
+                        Image(systemName: ready ? "checkmark.circle.fill" : "circle")
+                            .foregroundStyle(ready ? Color.green : Color.secondary)
+                        Text(ready ? "Ready" : "Not created")
                     }
                 }
                 GridRow {
                     Text("Path:")
                         .foregroundStyle(.secondary)
-                    Text(pyEnv.venvDir.path)
+                    Text(pyEnv.venvDir(for: settings.selectedEngine).path)
                         .textSelection(.enabled)
                         .lineLimit(1)
                         .truncationMode(.middle)
