@@ -71,7 +71,7 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .system: return []
         case .kokoro: return ["kokoro-onnx", "soundfile", "numpy"]
-        case .piper: return ["piper-tts"]
+        case .piper: return ["piper-tts==1.2.0"]
         case .bark: return ["suno-bark", "scipy", "numpy"]
         case .f5tts: return ["f5-tts-mlx"]
         case .outetts: return ["outetts"]

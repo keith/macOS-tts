@@ -381,7 +381,11 @@ final class PythonEnvironment {
         model_path = os.path.join(models_dir, voice_name + ".onnx") if models_dir else voice_name
         piper_voice = PiperVoice.load(model_path)
         with wave.open(output, "wb") as wav_file:
-            piper_voice.synthesize(text, wav_file, length_scale=1.0 / max(speed, 0.1))
+            wav_file.setnchannels(1)
+            wav_file.setsampwidth(2)
+            wav_file.setframerate(piper_voice.config.sample_rate)
+            for audio_bytes in piper_voice.synthesize_stream_raw(text, length_scale=1.0 / max(speed, 0.1)):
+                wav_file.writeframes(audio_bytes)
 
     def generate_bark(text, output, speed, voice, models_dir=""):
         from bark import SAMPLE_RATE, generate_audio, preload_models
