@@ -383,6 +383,8 @@ final class PythonEnvironment {
     def generate_bark(text, output, speed, voice, models_dir=""):
         os.environ["SUNO_ENABLE_MPS"] = "True"
         os.environ["PYTORCH_ENABLE_MPS_FALLBACK"] = "1"
+        import torch, numpy
+        torch.serialization.add_safe_globals([numpy.core.multiarray.scalar, numpy.dtype])
         from bark import SAMPLE_RATE, generate_audio, preload_models
         from scipy.io.wavfile import write as write_wav
         import numpy as np
