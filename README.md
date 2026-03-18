@@ -76,8 +76,6 @@ SpeakText.app/
       SpeakText           # Swift binary
     Resources/
       uv                  # Vendored uv binary
-      Scripts/
-        tts_generate.py   # Python TTS inference script
 ```
 
 ## Requirements

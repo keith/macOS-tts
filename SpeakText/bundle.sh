@@ -42,17 +42,13 @@ fi
 # ── 2. Create .app bundle structure ──────────────────────────────────────────
 echo "Creating app bundle..."
 rm -rf "$APP_BUNDLE"
-mkdir -p "$MACOS_DIR" "$RESOURCES/Scripts"
+mkdir -p "$MACOS_DIR" "$RESOURCES"
 
 # Copy binary
 cp "$BINARY_PATH" "$MACOS_DIR/$APP_NAME"
 
 # Copy Info.plist
 cp "$SCRIPT_DIR/Info.plist" "$CONTENTS/Info.plist"
-
-# Copy Python scripts
-cp "$SCRIPT_DIR/Scripts/tts_generate.py" "$RESOURCES/Scripts/"
-chmod +x "$RESOURCES/Scripts/tts_generate.py"
 
 # ── 3. Vendor uv ─────────────────────────────────────────────────────────────
 UV_BINARY="$RESOURCES/uv"
