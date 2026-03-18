@@ -246,6 +246,17 @@ final class PythonEnvironment {
             process.standardOutput = stdoutPipe
             process.standardError = stderrPipe
 
+            // Stream stderr line-by-line into the log as it arrives
+            var stderrAccumulator = ""
+            stderrPipe.fileHandleForReading.readabilityHandler = { [weak self] handle in
+                let data = handle.availableData
+                guard !data.isEmpty, let chunk = String(data: data, encoding: .utf8) else { return }
+                stderrAccumulator += chunk
+                DispatchQueue.main.async {
+                    self?.appendLog(chunk, timestamped: false)
+                }
+            }
+
             if let input = stdin {
                 let stdinPipe = Pipe()
                 process.standardInput = stdinPipe
@@ -254,30 +265,37 @@ final class PythonEnvironment {
             }
 
             process.terminationHandler = { [weak self] _ in
+                // Stop streaming handler before final read
+                stderrPipe.fileHandleForReading.readabilityHandler = nil
+
                 let outputData = stdoutPipe.fileHandleForReading.readDataToEndOfFile()
                 let output = String(data: outputData, encoding: .utf8) ?? ""
-                let stderrData = stderrPipe.fileHandleForReading.readDataToEndOfFile()
-                let stderr = String(data: stderrData, encoding: .utf8) ?? ""
+
+                // Pick up any remaining stderr not yet delivered
+                let remainingData = stderrPipe.fileHandleForReading.readDataToEndOfFile()
+                if let remaining = String(data: remainingData, encoding: .utf8), !remaining.isEmpty {
+                    stderrAccumulator += remaining
+                    DispatchQueue.main.async { self?.appendLog(remaining, timestamped: false) }
+                }
+
+                let stderr = stderrAccumulator
 
                 if process.terminationStatus != 0 {
                     let code = process.terminationStatus
-                    var logLines = "Process exited with code \(code)"
-                    if !stderr.isEmpty {
-                        logLines += "\nstderr: \(stderr.trimmingCharacters(in: .whitespacesAndNewlines))"
-                    }
                     if !output.isEmpty {
-                        logLines += "\nstdout: \(output.trimmingCharacters(in: .whitespacesAndNewlines))"
+                        DispatchQueue.main.async {
+                            self?.appendLog("stdout: \(output.trimmingCharacters(in: .whitespacesAndNewlines))")
+                        }
                     }
-                    DispatchQueue.main.async { self?.appendLog(logLines) }
+                    DispatchQueue.main.async {
+                        self?.appendLog("Process exited with code \(code)")
+                    }
 
-                    let msg = stderr.isEmpty
-                        ? "Process exited with code \(code)"
-                        : stderr.trimmingCharacters(in: .whitespacesAndNewlines)
-                    continuation.resume(throwing: PythonEnvError.processFailed(msg))
+                    let msg = stderr.trimmingCharacters(in: .whitespacesAndNewlines)
+                    continuation.resume(throwing: PythonEnvError.processFailed(
+                        msg.isEmpty ? "Process exited with code \(code)" : msg
+                    ))
                 } else {
-                    if !stderr.isEmpty {
-                        DispatchQueue.main.async { self?.appendLog(stderr) }
-                    }
                     continuation.resume(returning: output)
                 }
             }
@@ -292,8 +310,10 @@ final class PythonEnvironment {
 
     // MARK: - Logging
 
-    private func appendLog(_ text: String) {
-        let line = "[\(Self.timeFormatter.string(from: Date()))] \(text)\n"
+    func appendLog(_ text: String, timestamped: Bool = true) {
+        let line = timestamped
+            ? "[\(Self.timeFormatter.string(from: Date()))] \(text)\n"
+            : text
         Task { @MainActor in
             installLog += line
         }

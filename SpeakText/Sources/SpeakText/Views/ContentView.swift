@@ -53,6 +53,24 @@ struct ContentView: View {
                 showLog = true
             }
         }
+        .onChange(of: pyEnv.status) { _, newStatus in
+            switch newStatus {
+            case .creatingVenv, .installing:
+                showLog = true
+            default:
+                break
+            }
+        }
+    }
+
+    /// Maps pyEnv status to a user-facing label during setup phases.
+    private var pyEnvStatusText: String? {
+        switch pyEnv.status {
+        case .creatingVenv: return "Creating Python environment…"
+        case .installing(let name): return "Installing \(name)…"
+        case .error(let msg): return msg
+        default: return nil
+        }
     }
 
     // MARK: - Subviews
@@ -74,7 +92,7 @@ struct ContentView: View {
             HStack(spacing: 4) {
                 ProgressView()
                     .scaleEffect(0.5)
-                Text("Generating…")
+                Text(pyEnvStatusText ?? "Generating…")
                     .foregroundStyle(.blue)
                     .font(.caption)
             }
@@ -135,14 +153,22 @@ struct ContentView: View {
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
 
-            ScrollView {
-                Text(pyEnv.installLog.isEmpty ? "No output" : pyEnv.installLog)
-                    .font(.system(size: 11, design: .monospaced))
-                    .foregroundStyle(.secondary)
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 8)
-                    .padding(.bottom, 4)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    Text(pyEnv.installLog.isEmpty ? "No output" : pyEnv.installLog)
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 8)
+                        .padding(.bottom, 4)
+                    Color.clear.frame(height: 1).id("logBottom")
+                }
+                .onChange(of: pyEnv.installLog) {
+                    withAnimation {
+                        proxy.scrollTo("logBottom", anchor: .bottom)
+                    }
+                }
             }
             .frame(maxHeight: 150)
             .background(.background.opacity(0.5))
