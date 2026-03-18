@@ -60,20 +60,25 @@ UV_BINARY="$RESOURCES/uv"
 if [[ -f "$UV_BINARY" ]]; then
     echo "uv already vendored."
 else
-    echo "Downloading uv $UV_VERSION for $ARCH..."
-
     if [[ "$ARCH" == "arm64" ]]; then
         UV_PLATFORM="aarch64-apple-darwin"
     else
         UV_PLATFORM="x86_64-apple-darwin"
     fi
 
-    UV_URL="https://github.com/astral-sh/uv/releases/download/${UV_VERSION}/uv-${UV_PLATFORM}.tar.gz"
-    UV_TMP="$(mktemp -d)"
+    UV_CACHE="/tmp/speaktext-uv-${UV_VERSION}-${UV_PLATFORM}.tar.gz"
 
-    echo "  URL: $UV_URL"
-    curl -fsSL "$UV_URL" -o "$UV_TMP/uv.tar.gz"
-    tar -xzf "$UV_TMP/uv.tar.gz" -C "$UV_TMP"
+    if [[ -f "$UV_CACHE" ]]; then
+        echo "Using cached uv $UV_VERSION from $UV_CACHE"
+    else
+        echo "Downloading uv $UV_VERSION for $ARCH..."
+        UV_URL="https://github.com/astral-sh/uv/releases/download/${UV_VERSION}/uv-${UV_PLATFORM}.tar.gz"
+        echo "  URL: $UV_URL"
+        curl -fsSL "$UV_URL" -o "$UV_CACHE"
+    fi
+
+    UV_TMP="$(mktemp -d)"
+    tar -xzf "$UV_CACHE" -C "$UV_TMP"
 
     # The tarball extracts to uv-<platform>/uv
     UV_EXTRACTED=$(find "$UV_TMP" -name "uv" -type f ! -name "*.tar.gz" | head -1)
