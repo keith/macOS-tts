@@ -400,7 +400,7 @@ final class PythonEnvironment {
         gen = interface.generate(text=text, speaker=speaker, temperature=0.1, max_length=4096)
         gen.save(output)
 
-def generate_melo(text, output, speed, voice, models_dir=""):
+    def generate_melo(text, output, speed, voice, models_dir=""):
         from melotts.api import TTS as MeloTTS
         model = MeloTTS(language="EN")
         speaker_ids = model.hps.data.spk2id
