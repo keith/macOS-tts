@@ -2,7 +2,7 @@ import AVFoundation
 import Observation
 
 /// Orchestrates TTS across system voices and local AI models.
-@Observable
+@MainActor @Observable
 final class SpeechEngine: NSObject {
     enum State: Equatable {
         case idle
@@ -140,6 +140,7 @@ final class SpeechEngine: NSObject {
 
 // MARK: - AVSpeechSynthesizerDelegate
 
+@MainActor
 extension SpeechEngine: AVSpeechSynthesizerDelegate {
     func speechSynthesizer(
         _ synthesizer: AVSpeechSynthesizer,

@@ -139,9 +139,11 @@ final class LocalModelRunner: NSObject {
     private func startPlaybackTimer() {
         playbackTimer?.invalidate()
         playbackTimer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in
-            guard let self, let player = self.audioPlayer else { return }
-            if player.duration > 0 {
-                self.progress = player.currentTime / player.duration
+            MainActor.assumeIsolated {
+                guard let self, let player = self.audioPlayer else { return }
+                if player.duration > 0 {
+                    self.progress = player.currentTime / player.duration
+                }
             }
         }
     }
@@ -149,6 +151,7 @@ final class LocalModelRunner: NSObject {
 
 // MARK: - AVAudioPlayerDelegate
 
+@MainActor
 extension LocalModelRunner: AVAudioPlayerDelegate {
     func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
         playbackTimer?.invalidate()
