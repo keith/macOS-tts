@@ -357,6 +357,7 @@ final class PythonEnvironment {
             "outetts": "outetts",
             "chatterbox": "chatterbox",
             "melo": "melotts",
+            "kittentts": "kittentts",
         }
         if model_name:
             module = models.get(model_name, model_name)
@@ -473,6 +474,12 @@ final class PythonEnvironment {
         ta.save(output, wav, model.sr)
         _log("[Chatterbox] Done.")
 
+    def generate_kittentts(text, output, speed, voice, models_dir=""):
+        from kittentts import KittenTTS
+        model = KittenTTS("KittenML/kitten-tts-mini-0.8")
+        voice = voice if voice and voice != "default" else "bella"
+        model.generate_to_file(text, output, voice=voice, speed=speed)
+
     GENERATORS = {
         "kokoro": generate_kokoro,
         "dia": generate_dia,
@@ -481,6 +488,7 @@ final class PythonEnvironment {
         "outetts": generate_outetts,
         "chatterbox": generate_chatterbox,
         "melo": generate_melo,
+        "kittentts": generate_kittentts,
     }
 
     def main():

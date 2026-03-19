@@ -10,6 +10,7 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
     case outetts = "OuteTTS"
     case melo = "MeloTTS"
     case chatterbox = "Chatterbox"
+    case kittentts = "KittenTTS"
 
     var id: String { rawValue }
 
@@ -23,6 +24,7 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
         case .outetts: return "OuteTTS"
         case .melo: return "MeloTTS"
         case .chatterbox: return "Chatterbox (Resemble AI)"
+        case .kittentts: return "KittenTTS 80M"
         }
     }
 
@@ -44,6 +46,8 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
             return "Efficient multilingual TTS. Good balance of speed and quality."
         case .chatterbox:
             return "0.5B parameter zero-shot voice cloning TTS by Resemble AI. Expressive with emotion control. Supports voice cloning from reference audio."
+        case .kittentts:
+            return "80M parameter lightweight TTS by KittenML. Fast CPU inference via ONNX. Multiple built-in voices."
         }
     }
 
@@ -59,6 +63,7 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
         case .outetts: return "outetts"
         case .melo: return "melo"
         case .chatterbox: return "chatterbox"
+        case .kittentts: return "kittentts"
         }
     }
 
@@ -77,6 +82,7 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
         case .outetts: return ["outetts"]
         case .melo: return ["melotts"]
         case .chatterbox: return ["setuptools", "resemble-perth", "chatterbox-tts"]
+        case .kittentts: return ["kittentts @ https://github.com/KittenML/KittenTTS/releases/download/0.8.1/kittentts-0.8.1-py3-none-any.whl"]
         }
     }
 
@@ -116,6 +122,16 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
             ("en_male_1", "Male 1"),
             ("en_female_1", "Female 1"),
         ]
+        case .kittentts: return [
+            ("bella", "Bella"),
+            ("jasper", "Jasper"),
+            ("luna", "Luna"),
+            ("bruno", "Bruno"),
+            ("rosie", "Rosie"),
+            ("hugo", "Hugo"),
+            ("kiki", "Kiki"),
+            ("leo", "Leo"),
+        ]
         case .f5tts, .melo, .chatterbox: return []
         }
     }
@@ -131,6 +147,7 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
         case .outetts: return 0.5...0.9
         case .melo: return 0.3...0.6
         case .chatterbox: return 0.5...1.0
+        case .kittentts: return 0.3...0.7
         }
     }
 }
