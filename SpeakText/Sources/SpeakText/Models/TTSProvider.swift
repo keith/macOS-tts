@@ -123,14 +123,14 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
             ("en_female_1", "Female 1"),
         ]
         case .kittentts: return [
-            ("bella", "Bella"),
-            ("jasper", "Jasper"),
-            ("luna", "Luna"),
-            ("bruno", "Bruno"),
-            ("rosie", "Rosie"),
-            ("hugo", "Hugo"),
-            ("kiki", "Kiki"),
-            ("leo", "Leo"),
+            ("expr-voice-2-f", "Voice 2 (Female)"),
+            ("expr-voice-2-m", "Voice 2 (Male)"),
+            ("expr-voice-3-f", "Voice 3 (Female)"),
+            ("expr-voice-3-m", "Voice 3 (Male)"),
+            ("expr-voice-4-f", "Voice 4 (Female)"),
+            ("expr-voice-4-m", "Voice 4 (Male)"),
+            ("expr-voice-5-f", "Voice 5 (Female)"),
+            ("expr-voice-5-m", "Voice 5 (Male)"),
         ]
         case .f5tts, .melo, .chatterbox: return []
         }

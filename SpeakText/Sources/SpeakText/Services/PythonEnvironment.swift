@@ -477,7 +477,7 @@ final class PythonEnvironment {
     def generate_kittentts(text, output, speed, voice, models_dir=""):
         from kittentts import KittenTTS
         model = KittenTTS("KittenML/kitten-tts-mini-0.8")
-        voice = voice if voice and voice != "default" else "bella"
+        voice = voice if voice and voice != "default" else "expr-voice-5-f"
         model.generate_to_file(text, output, voice=voice, speed=speed)
 
     GENERATORS = {
