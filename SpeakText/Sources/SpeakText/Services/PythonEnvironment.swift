@@ -475,10 +475,16 @@ final class PythonEnvironment {
         _log("[Chatterbox] Done.")
 
     def generate_kittentts(text, output, speed, voice, models_dir=""):
+        import sys as _sys
         from kittentts import KittenTTS
         model = KittenTTS("KittenML/kitten-tts-mini-0.8")
         voice = voice if voice and voice != "default" else "expr-voice-5-f"
-        model.generate_to_file(text, output, voice=voice, speed=speed)
+        old_stdout = _sys.stdout
+        _sys.stdout = _sys.stderr
+        try:
+            model.generate_to_file(text, output, voice=voice, speed=speed)
+        finally:
+            _sys.stdout = old_stdout
 
     GENERATORS = {
         "kokoro": generate_kokoro,
