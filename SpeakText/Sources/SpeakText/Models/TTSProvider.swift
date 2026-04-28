@@ -11,6 +11,7 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
     case melo = "MeloTTS"
     case chatterbox = "Chatterbox"
     case kittentts = "KittenTTS"
+    case vibevoice = "VibeVoice"
 
     var id: String { rawValue }
 
@@ -25,6 +26,7 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
         case .melo: return "MeloTTS"
         case .chatterbox: return "Chatterbox (Resemble AI)"
         case .kittentts: return "KittenTTS 80M"
+        case .vibevoice: return "VibeVoice 1.5B (Microsoft)"
         }
     }
 
@@ -48,6 +50,8 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
             return "0.5B parameter zero-shot voice cloning TTS by Resemble AI. Expressive with emotion control. Supports voice cloning from reference audio."
         case .kittentts:
             return "80M parameter lightweight TTS by KittenML. Fast CPU inference via ONNX. Multiple built-in voices."
+        case .vibevoice:
+            return "1.5B parameter long-form TTS by Microsoft. Expressive multi-speaker synthesis with voice cloning. Requires significant memory."
         }
     }
 
@@ -64,6 +68,7 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
         case .melo: return "melo"
         case .chatterbox: return "chatterbox"
         case .kittentts: return "kittentts"
+        case .vibevoice: return "vibevoice"
         }
     }
 
@@ -83,6 +88,7 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
         case .melo: return ["melotts"]
         case .chatterbox: return ["setuptools", "resemble-perth", "chatterbox-tts"]
         case .kittentts: return ["kittentts @ https://github.com/KittenML/KittenTTS/releases/download/0.8.1/kittentts-0.8.1-py3-none-any.whl"]
+        case .vibevoice: return ["torch", "torchaudio", "transformers", "soundfile", "vibevoice @ git+https://github.com/vibevoice-community/VibeVoice.git"]
         }
     }
 
@@ -132,6 +138,12 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
             ("expr-voice-5-f", "Voice 5 (Female)"),
             ("expr-voice-5-m", "Voice 5 (Male)"),
         ]
+        case .vibevoice: return [
+            ("Alice", "Alice (Female)"),
+            ("Carter", "Carter (Male)"),
+            ("Frank", "Frank (Male)"),
+            ("Maya", "Maya (Female)"),
+        ]
         case .f5tts, .melo, .chatterbox: return []
         }
     }
@@ -148,6 +160,7 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
         case .melo: return 0.3...0.6
         case .chatterbox: return 0.5...1.0
         case .kittentts: return 0.3...0.7
+        case .vibevoice: return 0.7...1.0
         }
     }
 }

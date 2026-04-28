@@ -195,6 +195,24 @@ final class PythonEnvironment {
                 filename: "voices-v1.0.bin"
             ),
         ],
+        .vibevoice: [
+            (
+                url: "https://raw.githubusercontent.com/vibevoice-community/VibeVoice/main/demo/voices/en-Alice_woman.wav",
+                filename: "vibevoice_en-Alice_woman.wav"
+            ),
+            (
+                url: "https://raw.githubusercontent.com/vibevoice-community/VibeVoice/main/demo/voices/en-Carter_man.wav",
+                filename: "vibevoice_en-Carter_man.wav"
+            ),
+            (
+                url: "https://raw.githubusercontent.com/vibevoice-community/VibeVoice/main/demo/voices/en-Frank_man.wav",
+                filename: "vibevoice_en-Frank_man.wav"
+            ),
+            (
+                url: "https://raw.githubusercontent.com/vibevoice-community/VibeVoice/main/demo/voices/en-Maya_woman.wav",
+                filename: "vibevoice_en-Maya_woman.wav"
+            ),
+        ],
     ]
 
     /// Download any model-specific files that haven't been fetched yet.
@@ -358,6 +376,7 @@ final class PythonEnvironment {
             "chatterbox": "chatterbox",
             "melo": "melotts",
             "kittentts": "kittentts",
+            "vibevoice": "vibevoice",
         }
         if model_name:
             module = models.get(model_name, model_name)
@@ -486,6 +505,59 @@ final class PythonEnvironment {
         finally:
             _sys.stdout = old_stdout
 
+    def generate_vibevoice(text, output, speed, voice, models_dir=""):
+        import sys as _sys
+        def _log(msg):
+            print(msg, file=_sys.stderr, flush=True)
+        _log("[VibeVoice] Importing torch...")
+        import torch
+        _log("[VibeVoice] Importing model classes...")
+        from vibevoice.modular.modeling_vibevoice_inference import VibeVoiceForConditionalGenerationInference
+        from vibevoice.processor.vibevoice_processor import VibeVoiceProcessor
+        model_name = "microsoft/VibeVoice-1.5B"
+        device = "mps" if torch.backends.mps.is_available() else "cpu"
+        _log(f"[VibeVoice] Using device: {device}")
+        old_stdout = _sys.stdout
+        _sys.stdout = _sys.stderr
+        try:
+            processor = VibeVoiceProcessor.from_pretrained(model_name)
+            _log("[VibeVoice] Loading model (this may take a moment on first run)...")
+            model = VibeVoiceForConditionalGenerationInference.from_pretrained(
+                model_name, torch_dtype=torch.float32,
+                attn_implementation="sdpa", device_map=None,
+            )
+            model.to(device)
+            model.eval()
+            model.set_ddpm_inference_steps(num_steps=10)
+            script = "Speaker 1: " + text
+            voice_map = {
+                "Alice": "vibevoice_en-Alice_woman.wav",
+                "Carter": "vibevoice_en-Carter_man.wav",
+                "Frank": "vibevoice_en-Frank_man.wav",
+                "Maya": "vibevoice_en-Maya_woman.wav",
+            }
+            voice_name = voice if voice and voice != "default" else "Alice"
+            voice_file = voice_map.get(voice_name, voice_map["Alice"])
+            voice_path = os.path.join(models_dir, voice_file) if models_dir else voice_file
+            inputs = processor(
+                text=[script], voice_samples=[[voice_path]],
+                padding=True, return_tensors="pt", return_attention_mask=True,
+            )
+            for k, v in inputs.items():
+                if torch.is_tensor(v):
+                    inputs[k] = v.to(device)
+            _log("[VibeVoice] Generating speech...")
+            outputs = model.generate(
+                **inputs, max_new_tokens=None, cfg_scale=1.3,
+                tokenizer=processor.tokenizer,
+                generation_config={"do_sample": False},
+                verbose=False, is_prefill=True,
+            )
+            processor.save_audio(outputs.speech_outputs[0], output_path=output)
+            _log("[VibeVoice] Done.")
+        finally:
+            _sys.stdout = old_stdout
+
     GENERATORS = {
         "kokoro": generate_kokoro,
         "dia": generate_dia,
@@ -495,6 +567,7 @@ final class PythonEnvironment {
         "chatterbox": generate_chatterbox,
         "melo": generate_melo,
         "kittentts": generate_kittentts,
+        "vibevoice": generate_vibevoice,
     }
 
     def main():
