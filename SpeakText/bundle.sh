@@ -47,8 +47,14 @@ mkdir -p "$MACOS_DIR" "$RESOURCES"
 # Copy binary
 cp "$BINARY_PATH" "$MACOS_DIR/$APP_NAME"
 
-# Copy Info.plist
+# Copy Info.plist, optionally stamping the version (used by CI/release builds)
 cp "$SCRIPT_DIR/Info.plist" "$CONTENTS/Info.plist"
+if [[ -n "${SPEAKTEXT_VERSION:-}" ]]; then
+    /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $SPEAKTEXT_VERSION" "$CONTENTS/Info.plist"
+fi
+if [[ -n "${SPEAKTEXT_BUILD_NUMBER:-}" ]]; then
+    /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $SPEAKTEXT_BUILD_NUMBER" "$CONTENTS/Info.plist"
+fi
 
 # ── 3. Vendor uv ─────────────────────────────────────────────────────────────
 UV_BINARY="$RESOURCES/uv"

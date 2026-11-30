@@ -1,0 +1,72 @@
+# Reusable build: compiles SpeakText, bundles the .app and uploads it as an
+# artifact. Called by ci.yml on every push and by release.yml on tags, so CI
+# always exercises the exact build that gets released.
+name: Build
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: Marketing version to stamp into Info.plist (e.g. 1.2.0). Empty keeps the plist value.
+        type: string
+        default: ""
+      artifact-name:
+        description: Name of the uploaded artifact.
+        type: string
+        default: SpeakText
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build app (macOS arm64)
+    runs-on: macos-15
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: SpeakText
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Show toolchain
+        run: |
+          sw_vers
+          xcodebuild -version
+          swift --version
+
+      - name: Check embedded Python script
+        run: python3 scripts/check_embedded_python.py
+
+      - name: Cache SwiftPM
+        uses: actions/cache@v4
+        with:
+          path: SpeakText/.build
+          key: spm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('SpeakText/Package.swift', 'SpeakText/Package.resolved') }}
+          restore-keys: spm-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Build and bundle
+        env:
+          SPEAKTEXT_VERSION: ${{ inputs.version }}
+          SPEAKTEXT_BUILD_NUMBER: ${{ github.run_number }}
+        run: ./bundle.sh
+
+      - name: Verify bundle
+        run: |
+          APP=build/SpeakText.app
+          test -x "$APP/Contents/MacOS/SpeakText"
+          test -x "$APP/Contents/Resources/uv"
+          "$APP/Contents/Resources/uv" --version
+          plutil -lint "$APP/Contents/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' -c 'Print :CFBundleVersion' "$APP/Contents/Info.plist"
+          lipo -archs "$APP/Contents/MacOS/SpeakText"
+          codesign --verify --deep --strict --verbose=2 "$APP"
+
+      - name: Zip app
+        run: ditto -c -k --sequesterRsrc --keepParent build/SpeakText.app build/SpeakText.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.artifact-name }}
+          path: SpeakText/build/SpeakText.zip
+          if-no-files-found: error
