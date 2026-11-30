@@ -141,6 +141,7 @@ enum SelfTest {
     /// time with word ranges into the full text, repeats come from the cache, and
     /// the worker keeps serving after a cancel. Uses the system Python and the
     /// script's dependency-free "selftest" engine.
+    @MainActor
     private static func checkStreamingWorker() {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("speaktext-selftest-\(UUID().uuidString)", isDirectory: true)

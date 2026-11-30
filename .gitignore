@@ -5,3 +5,5 @@
 DerivedData/
 SpeakText/build/
 SpeakText/dist/
+__pycache__/
+*.pyc
