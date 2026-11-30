@@ -26,7 +26,7 @@ cd SpeakText
 ```
 
 This will:
-1. Build the Swift binary (`swift build -c release`)
+1. Build the Swift binary with `xcodebuild` (needs Xcode, not just the Command Line Tools) and copy dependency resource bundles into `Contents/Resources`. Plain `swift build` output would crash on other Macs when Settings opens, because SwiftPM's resource lookup only works on the machine that built it.
 2. Download and vendor the `uv` Python package manager (~15MB, single binary)
 3. Create `build/SpeakText.app` with proper bundle structure
 4. Ad-hoc code sign the bundle

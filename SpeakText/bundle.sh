@@ -12,9 +12,9 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$SCRIPT_DIR"
 
-CONFIG="release"
+CONFIG="Release"
 if [[ "${1:-}" == "--debug" ]]; then
-    CONFIG="debug"
+    CONFIG="Debug"
 fi
 
 APP_NAME="SpeakText"
@@ -30,10 +30,27 @@ ARCH="$(uname -m)"  # arm64 or x86_64
 echo "=== Building $APP_NAME ($CONFIG, $ARCH) ==="
 
 # ── 1. Build the Swift binary ────────────────────────────────────────────────
-echo "Building Swift binary..."
-swift build -c "$CONFIG"
+# Built with xcodebuild rather than `swift build` on purpose. Dependencies with
+# resources (KeyboardShortcuts' localizations) ship them in *.bundle
+# directories that the code finds through Bundle.module:
+#   - `swift build` generates an accessor that only looks in the .app's root
+#     folder (where codesign forbids extra files) or in this machine's build
+#     directory, so a packaged app crashes on any other Mac.
+#   - xcodebuild generates an accessor that also searches Contents/Resources,
+#     which is where step 2 puts the bundles.
+# `swift run` is still fine for local development.
+echo "Building Swift binary with xcodebuild..."
+DERIVED_DATA="$SCRIPT_DIR/.build/xcode"
+xcodebuild \
+    -scheme "$APP_NAME" \
+    -configuration "$CONFIG" \
+    -destination "platform=macOS,arch=$ARCH" \
+    -derivedDataPath "$DERIVED_DATA" \
+    -quiet \
+    build
 
-BINARY_PATH=".build/$CONFIG/$APP_NAME"
+PRODUCTS_DIR="$DERIVED_DATA/Build/Products/$CONFIG"
+BINARY_PATH="$PRODUCTS_DIR/$APP_NAME"
 if [[ ! -f "$BINARY_PATH" ]]; then
     echo "ERROR: Binary not found at $BINARY_PATH"
     exit 1
@@ -46,6 +63,14 @@ mkdir -p "$MACOS_DIR" "$RESOURCES"
 
 # Copy binary
 cp "$BINARY_PATH" "$MACOS_DIR/$APP_NAME"
+
+# Copy SwiftPM resource bundles (see step 1 for why they live in Resources)
+shopt -s nullglob
+for RESOURCE_BUNDLE in "$PRODUCTS_DIR"/*.bundle; do
+    echo "  resource bundle: $(basename "$RESOURCE_BUNDLE")"
+    ditto "$RESOURCE_BUNDLE" "$RESOURCES/$(basename "$RESOURCE_BUNDLE")"
+done
+shopt -u nullglob
 
 # Copy Info.plist, optionally stamping the version (used by CI/release builds)
 cp "$SCRIPT_DIR/Info.plist" "$CONTENTS/Info.plist"
@@ -99,9 +124,11 @@ fi
 
 # ── 4. Ad-hoc code sign ─────────────────────────────────────────────────────
 echo "Code signing..."
-codesign --force --deep --sign - "$APP_BUNDLE" 2>/dev/null || {
+if command -v codesign >/dev/null; then
+    codesign --force --deep --sign - "$APP_BUNDLE"
+else
     echo "  (codesign not available — skipping)"
-}
+fi
 
 # ── 5. Summary ───────────────────────────────────────────────────────────────
 APP_SIZE=$(du -sh "$APP_BUNDLE" | cut -f1)
