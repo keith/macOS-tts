@@ -39,7 +39,7 @@ swift build && swift run
 
 SpeakText bundles [`uv`](https://github.com/astral-sh/uv) inside the .app. When you select a local AI model:
 
-1. A Python virtual environment is automatically created at `~/Library/Application Support/SpeakText/venv/`
+1. A Python virtual environment per model is automatically created under `~/Library/Application Support/SpeakText/venvs/`
 2. The model's pip packages are installed into the venv via the bundled `uv`
 3. All inference runs inside this isolated venv — no system Python changes
 
@@ -55,12 +55,18 @@ No setup required. Uses Apple's `AVSpeechSynthesizer` with neural voices on the 
 | Model | Quality | Speed | Notes |
 |-------|---------|-------|-------|
 | **Kokoro 82M** | Excellent | Fast | Best quality/speed ratio. Recommended. |
-| **Piper** | Good | Fastest | Ultra-low latency. |
+| **Qwen3-TTS** (MLX) | Excellent | Medium | Alibaba's multilingual model via `mlx-audio`. The quality slider picks 0.6B or 1.7B. Apple Silicon only. |
+| **Pocket TTS** (Kyutai) | Very good | Fast | 100M parameters, faster than real time on CPU, 20+ voices. |
+| **KittenTTS 2** (MLX) | Excellent | Medium | 1.7B ternary model on the GPU via MLX. 115 voices, `[emotion]` and `<laugh>` tags. |
+| **Chatterbox Turbo** (Resemble AI) | Excellent | Medium | 350M Turbo by default, with `[laugh]`/`[cough]` tags; the original 500M model is a voice option. |
+| **VibeVoice Realtime 0.5B** (Microsoft) | Very good | Medium | Robust long-form English, real time on recent Apple Silicon. |
+| **Dia 1.6B** (Nari Labs) | Excellent | Slow | Two-speaker dialogue with nonverbal sounds. |
 | **Bark** (Suno) | Best | Slow | Most expressive — emotions, laughter, music. |
 | **F5-TTS** (MLX) | Excellent | Medium | Optimized for Apple Silicon via MLX. |
-| **OuteTTS** | Good | Medium | LLM-based TTS using GGUF models. |
-| **CosyVoice** (Qwen) | Excellent | Medium | Alibaba/Qwen team. Multilingual. |
+| **OuteTTS 1.0** | Good | Medium | LLM-based TTS (1B, Q8_0 GGUF) on llama.cpp. |
 | **MeloTTS** | Good | Fast | Efficient multilingual TTS. |
+
+Model weights are downloaded from Hugging Face on first use, so the first run of each model is slow.
 
 ## Global Hotkey
 

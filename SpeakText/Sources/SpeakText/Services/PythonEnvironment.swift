@@ -195,24 +195,17 @@ final class PythonEnvironment {
                 filename: "voices-v1.0.bin"
             ),
         ],
+        // Pre-computed voice prompts for VibeVoice-Realtime-0.5B (pinned to the same
+        // commit as the vibevoice package in TTSProvider.pipPackages).
         .vibevoice: [
+            "en-Carter_man", "en-Davis_man", "en-Emma_woman", "en-Frank_man",
+            "en-Grace_woman", "en-Mike_man", "in-Samuel_man",
+        ].map { name in
             (
-                url: "https://raw.githubusercontent.com/vibevoice-community/VibeVoice/main/demo/voices/en-Alice_woman.wav",
-                filename: "vibevoice_en-Alice_woman.wav"
-            ),
-            (
-                url: "https://raw.githubusercontent.com/vibevoice-community/VibeVoice/main/demo/voices/en-Carter_man.wav",
-                filename: "vibevoice_en-Carter_man.wav"
-            ),
-            (
-                url: "https://raw.githubusercontent.com/vibevoice-community/VibeVoice/main/demo/voices/en-Frank_man.wav",
-                filename: "vibevoice_en-Frank_man.wav"
-            ),
-            (
-                url: "https://raw.githubusercontent.com/vibevoice-community/VibeVoice/main/demo/voices/en-Maya_woman.wav",
-                filename: "vibevoice_en-Maya_woman.wav"
-            ),
-        ],
+                url: "https://raw.githubusercontent.com/microsoft/VibeVoice/16fb2cb1217c9934a886e1948ffb06120caa2df5/demo/voices/streaming_model/\(name).pt",
+                filename: "vibevoice_rt_\(name).pt"
+            )
+        },
     ]
 
     /// Download any model-specific files that haven't been fetched yet.
@@ -364,18 +357,41 @@ final class PythonEnvironment {
     // swiftlint:disable:next line_length
     static let embeddedScript = """
     #!/usr/bin/env python3
-    import json, sys, os, tempfile, importlib, traceback
+    import json, sys, os, tempfile, importlib, traceback, contextlib
+
+    def _log(msg):
+        print(msg, file=sys.stderr, flush=True)
+
+    def _quiet_stdout():
+        # The Swift host reads the output path from stdout, so anything a
+        # library prints there would corrupt it. Send it to stderr instead.
+        return contextlib.redirect_stdout(sys.stderr)
+
+    def _pick_voice(voice, choices, fallback):
+        if voice and voice != "default" and voice in choices:
+            return voice
+        if voice and voice != "default":
+            _log(f"Voice '{voice}' is not available for this model, using '{fallback}'")
+        return fallback
+
+    def _write_wav(output, samples, sample_rate):
+        import numpy as np
+        from scipy.io.wavfile import write as write_wav
+        audio = np.clip(np.asarray(samples, dtype=np.float32).reshape(-1), -1.0, 1.0)
+        write_wav(output, int(sample_rate), (audio * 32767).astype(np.int16))
 
     def check_available(model_name=None):
         models = {
             "kokoro": "kokoro_onnx",
+            "qwen3tts": "mlx_audio",
+            "pockettts": "pocket_tts",
             "dia": "dia",
             "bark": "bark",
             "f5tts": "f5_tts_mlx",
             "outetts": "outetts",
             "chatterbox": "chatterbox",
             "melo": "melotts",
-            "kittentts": "kittentts",
+            "kittentts": "kittenml",
             "vibevoice": "vibevoice",
         }
         if model_name:
@@ -396,7 +412,7 @@ final class PythonEnvironment {
             print(json.dumps(available))
         sys.exit(0)
 
-    def generate_kokoro(text, output, speed, voice, models_dir=""):
+    def generate_kokoro(text, output, speed, voice, models_dir="", **_):
         from kokoro_onnx import Kokoro
         import soundfile as sf
         import numpy as np
@@ -407,7 +423,7 @@ final class PythonEnvironment {
         samples, sample_rate = kokoro.create(text, voice=voice_name, speed=speed)
         sf.write(output, samples, sample_rate)
 
-    def generate_dia(text, output, speed, voice, models_dir=""):
+    def generate_dia(text, output, speed, voice, models_dir="", **_):
         from dia.model import Dia
         import soundfile as sf
         model = Dia.from_pretrained("nari-labs/Dia-1.6B", compute_dtype="float32")
@@ -420,7 +436,7 @@ final class PythonEnvironment {
         audio = model.generate(text)
         sf.write(output, audio, 44100)
 
-    def generate_bark(text, output, speed, voice, models_dir=""):
+    def generate_bark(text, output, speed, voice, models_dir="", **_):
         os.environ["SUNO_ENABLE_MPS"] = "True"
         os.environ["PYTORCH_ENABLE_MPS_FALLBACK"] = "1"
         import torch, numpy
@@ -434,7 +450,7 @@ final class PythonEnvironment {
         audio_array = np.int16(audio_array * 32767)
         write_wav(output, SAMPLE_RATE, audio_array)
 
-    def generate_f5tts(text, output, speed, voice, models_dir=""):
+    def generate_f5tts(text, output, speed, voice, models_dir="", **_):
         import sys as _sys, contextlib, io
         from f5_tts_mlx.generate import generate as f5_generate
         # f5-tts-mlx prints progress to stdout which corrupts the output
@@ -447,21 +463,39 @@ final class PythonEnvironment {
         finally:
             _sys.stdout = old_stdout
 
-    def generate_outetts(text, output, speed, voice, models_dir=""):
+    def generate_outetts(text, output, speed, voice, models_dir="", **_):
         import outetts
-        interface = outetts.InterfaceGGUF(model_version="0.3", backend="llama-cpp-python")
-        speaker = interface.load_default_speaker(name="en_male_1" if voice == "default" else voice)
-        gen = interface.generate(text=text, speaker=speaker, temperature=0.1, max_length=4096)
-        gen.save(output)
+        with _quiet_stdout():
+            _log("[OuteTTS] Loading OuteTTS 1.0 1B (Q8_0, llama.cpp)...")
+            interface = outetts.Interface(
+                config=outetts.ModelConfig.auto_config(
+                    model=outetts.Models.VERSION_1_0_SIZE_1B,
+                    backend=outetts.Backend.LLAMACPP,
+                    quantization=outetts.LlamaCppQuantization.Q8_0,
+                )
+            )
+            speaker = interface.load_default_speaker(
+                _pick_voice(voice, ["en-female-1-neutral"], "en-female-1-neutral")
+            )
+            _log("[OuteTTS] Generating speech...")
+            gen = interface.generate(
+                config=outetts.GenerationConfig(
+                    text=text,
+                    generation_type=outetts.GenerationType.CHUNKED,
+                    speaker=speaker,
+                    sampler_config=outetts.SamplerConfig(temperature=0.4),
+                )
+            )
+            gen.save(output)
 
-    def generate_melo(text, output, speed, voice, models_dir=""):
+    def generate_melo(text, output, speed, voice, models_dir="", **_):
         from melotts.api import TTS as MeloTTS
         model = MeloTTS(language="EN")
         speaker_ids = model.hps.data.spk2id
         speaker = list(speaker_ids.keys())[0] if voice == "default" else voice
         model.tts_to_file(text, speaker_ids[speaker], output, speed=speed)
 
-    def generate_chatterbox(text, output, speed, voice, models_dir=""):
+    def generate_chatterbox(text, output, speed, voice, models_dir="", **_):
         import sys as _sys
         def _log(msg):
             print(msg, file=_sys.stderr, flush=True)
@@ -480,67 +514,127 @@ final class PythonEnvironment {
         if perth.PerthImplicitWatermarker is None:
             _log("[Chatterbox] PerthImplicitWatermarker unavailable, using DummyWatermarker (no audio watermark)")
             perth.PerthImplicitWatermarker = perth.DummyWatermarker
-        _log("[Chatterbox] Importing ChatterboxTTS...")
-        from chatterbox.tts import ChatterboxTTS
         device = "mps" if torch.backends.mps.is_available() else "cpu"
         _log(f"[Chatterbox] Using device: {device}")
-        _log("[Chatterbox] Loading model weights (this may take a moment on first run)...")
-        model = ChatterboxTTS.from_pretrained(device=device)
-        _log(f"[Chatterbox] Model loaded. Generating speech ({len(text)} chars, exaggeration={speed:.2f})...")
-        exaggeration = speed  # repurpose speed slider as expressiveness
-        wav = model.generate(text, exaggeration=exaggeration)
+        variant = _pick_voice(voice, ["turbo", "original"], "turbo")
+        with _quiet_stdout():
+            if variant == "turbo":
+                # Turbo (350M) ships a built-in voice, so no reference clip is needed.
+                # It supports tags such as [laugh], [chuckle] and [cough] in the text.
+                _log("[Chatterbox] Importing ChatterboxTurboTTS...")
+                from chatterbox.tts_turbo import ChatterboxTurboTTS
+                _log("[Chatterbox] Loading Turbo model weights (this may take a moment on first run)...")
+                model = ChatterboxTurboTTS.from_pretrained(device=device)
+                _log(f"[Chatterbox] Model loaded. Generating speech ({len(text)} chars)...")
+                wav = model.generate(text)
+            else:
+                _log("[Chatterbox] Importing ChatterboxTTS...")
+                from chatterbox.tts import ChatterboxTTS
+                _log("[Chatterbox] Loading model weights (this may take a moment on first run)...")
+                model = ChatterboxTTS.from_pretrained(device=device)
+                _log(f"[Chatterbox] Model loaded. Generating speech ({len(text)} chars, exaggeration={speed:.2f})...")
+                exaggeration = speed  # repurpose speed slider as expressiveness
+                wav = model.generate(text, exaggeration=exaggeration)
         _log(f"[Chatterbox] Saving audio to {output}...")
         ta.save(output, wav, model.sr)
         _log("[Chatterbox] Done.")
 
-    def generate_kittentts(text, output, speed, voice, models_dir=""):
-        import sys as _sys
-        from kittentts import KittenTTS
-        model = KittenTTS("KittenML/kitten-tts-mini-0.8")
-        voice = voice if voice and voice != "default" else "expr-voice-5-f"
-        old_stdout = _sys.stdout
-        _sys.stdout = _sys.stderr
-        try:
-            model.generate_to_file(text, output, voice=voice, speed=speed)
-        finally:
-            _sys.stdout = old_stdout
+    def generate_kittentts(text, output, speed, voice, models_dir="", **_):
+        import platform
+        from kittenml import KittenTTS
+        # The MLX backend runs the 1.7B model on the Apple Silicon GPU; PyTorch
+        # on the CPU elsewhere (much slower than real time).
+        on_apple_silicon = sys.platform == "darwin" and platform.machine() == "arm64"
+        backend = "mlx" if on_apple_silicon else None
+        with _quiet_stdout():
+            _log(f"[KittenTTS] Loading KittenTTS 2 (backend={backend or 'torch'}; first run downloads about 1 GB)...")
+            model = KittenTTS("KittenML/kitten-tts-2", backend=backend)
+            name = _pick_voice(voice, model.available_voices, "Bella")
+            _log(f"[KittenTTS] Generating speech with voice {name}...")
+            model.generate_to_file(text, output, voice=name)
+            _log("[KittenTTS] Done.")
 
-    def generate_vibevoice(text, output, speed, voice, models_dir=""):
-        import sys as _sys
-        def _log(msg):
-            print(msg, file=_sys.stderr, flush=True)
+    def generate_qwen3tts(text, output, speed, voice, models_dir="", quality=0.5, **_):
+        import numpy as np
+        from mlx_audio.tts.utils import load_model
+        # The quality slider picks the model size: 1.7B at the "Quality" preset, 0.6B otherwise.
+        if quality >= 0.66:
+            model_id = "mlx-community/Qwen3-TTS-12Hz-1.7B-CustomVoice-6bit"
+        else:
+            model_id = "mlx-community/Qwen3-TTS-12Hz-0.6B-CustomVoice-8bit"
+        speaker = _pick_voice(voice, ["Ryan", "Aiden", "Vivian", "Serena"], "Ryan")
+        with _quiet_stdout():
+            _log(f"[Qwen3-TTS] Loading {model_id} (first run downloads the model)...")
+            model = load_model(model_id)
+            _log(f"[Qwen3-TTS] Generating speech with speaker {speaker}...")
+            # The default split pattern is a newline, so multi-line text yields one result per line.
+            results = list(model.generate_custom_voice(text=text, speaker=speaker, language="auto"))
+        if not results:
+            raise RuntimeError("Qwen3-TTS produced no audio")
+        audio = np.concatenate([np.array(r.audio, dtype=np.float32).reshape(-1) for r in results])
+        _write_wav(output, audio, results[0].sample_rate)
+        _log("[Qwen3-TTS] Done.")
+
+    def generate_pockettts(text, output, speed, voice, models_dir="", **_):
+        from pocket_tts import TTSModel
+        name = _pick_voice(voice, [
+            "alba", "anna", "azelma", "charles", "cosette", "eponine", "eve",
+            "fantine", "george", "jane", "javert", "jean", "marius", "mary",
+            "michael", "paul", "vera", "bill_boerst", "caro_davy",
+            "peter_yearsley", "stuart_bell",
+        ], "alba")
+        with _quiet_stdout():
+            _log("[Pocket TTS] Loading model (first run downloads the weights)...")
+            model = TTSModel.load_model()
+            _log(f"[Pocket TTS] Loading voice {name}...")
+            state = model.get_state_for_audio_prompt(name)
+            _log("[Pocket TTS] Generating speech...")
+            audio = model.generate_audio(state, text)
+        _write_wav(output, audio.detach().cpu().numpy(), model.sample_rate)
+        _log("[Pocket TTS] Done.")
+
+    def generate_vibevoice(text, output, speed, voice, models_dir="", **_):
+        import copy
         _log("[VibeVoice] Importing torch...")
         import torch
+        from transformers.cache_utils import DynamicCache
+        from transformers.modeling_outputs import BaseModelOutputWithPast
         _log("[VibeVoice] Importing model classes...")
-        from vibevoice.modular.modeling_vibevoice_inference import VibeVoiceForConditionalGenerationInference
-        from vibevoice.processor.vibevoice_processor import VibeVoiceProcessor
-        model_name = "microsoft/VibeVoice-1.5B"
+        from vibevoice.modular.modeling_vibevoice_streaming_inference import VibeVoiceStreamingForConditionalGenerationInference
+        from vibevoice.processor.vibevoice_streaming_processor import VibeVoiceStreamingProcessor
+        model_name = "microsoft/VibeVoice-Realtime-0.5B"
         device = "mps" if torch.backends.mps.is_available() else "cpu"
         _log(f"[VibeVoice] Using device: {device}")
-        old_stdout = _sys.stdout
-        _sys.stdout = _sys.stderr
-        try:
-            processor = VibeVoiceProcessor.from_pretrained(model_name)
+        voice_map = {
+            "Carter": "en-Carter_man",
+            "Davis": "en-Davis_man",
+            "Emma": "en-Emma_woman",
+            "Frank": "en-Frank_man",
+            "Grace": "en-Grace_woman",
+            "Mike": "en-Mike_man",
+            "Samuel": "in-Samuel_man",
+        }
+        voice_name = _pick_voice(voice, voice_map, "Carter")
+        voice_file = "vibevoice_rt_" + voice_map[voice_name] + ".pt"
+        voice_path = os.path.join(models_dir, voice_file) if models_dir else voice_file
+        # Normalise typographic quotes, as the upstream demo does.
+        text = text.replace("’", "'").replace("“", '"').replace("”", '"')
+        with _quiet_stdout():
+            processor = VibeVoiceStreamingProcessor.from_pretrained(model_name)
             _log("[VibeVoice] Loading model (this may take a moment on first run)...")
-            model = VibeVoiceForConditionalGenerationInference.from_pretrained(
+            # MPS needs float32; flash attention is CUDA-only, so use SDPA.
+            model = VibeVoiceStreamingForConditionalGenerationInference.from_pretrained(
                 model_name, torch_dtype=torch.float32,
                 attn_implementation="sdpa", device_map=None,
             )
             model.to(device)
             model.eval()
-            model.set_ddpm_inference_steps(num_steps=10)
-            script = "Speaker 1: " + text
-            voice_map = {
-                "Alice": "vibevoice_en-Alice_woman.wav",
-                "Carter": "vibevoice_en-Carter_man.wav",
-                "Frank": "vibevoice_en-Frank_man.wav",
-                "Maya": "vibevoice_en-Maya_woman.wav",
-            }
-            voice_name = voice if voice and voice != "default" else "Alice"
-            voice_file = voice_map.get(voice_name, voice_map["Alice"])
-            voice_path = os.path.join(models_dir, voice_file) if models_dir else voice_file
-            inputs = processor(
-                text=[script], voice_samples=[[voice_path]],
+            model.set_ddpm_inference_steps(num_steps=5)
+            _log(f"[VibeVoice] Loading voice {voice_name}...")
+            with torch.serialization.safe_globals([BaseModelOutputWithPast, DynamicCache]):
+                prefilled = torch.load(voice_path, map_location=device, weights_only=True)
+            inputs = processor.process_input_with_cached_prompt(
+                text=text, cached_prompt=prefilled,
                 padding=True, return_tensors="pt", return_attention_mask=True,
             )
             for k, v in inputs.items():
@@ -548,18 +642,21 @@ final class PythonEnvironment {
                     inputs[k] = v.to(device)
             _log("[VibeVoice] Generating speech...")
             outputs = model.generate(
-                **inputs, max_new_tokens=None, cfg_scale=1.3,
+                **inputs, max_new_tokens=None, cfg_scale=1.5,
                 tokenizer=processor.tokenizer,
                 generation_config={"do_sample": False},
-                verbose=False, is_prefill=True,
+                verbose=False,
+                all_prefilled_outputs=copy.deepcopy(prefilled),
             )
+            if not outputs.speech_outputs or outputs.speech_outputs[0] is None:
+                raise RuntimeError("VibeVoice produced no audio")
             processor.save_audio(outputs.speech_outputs[0], output_path=output)
-            _log("[VibeVoice] Done.")
-        finally:
-            _sys.stdout = old_stdout
+        _log("[VibeVoice] Done.")
 
     GENERATORS = {
         "kokoro": generate_kokoro,
+        "qwen3tts": generate_qwen3tts,
+        "pockettts": generate_pockettts,
         "dia": generate_dia,
         "bark": generate_bark,
         "f5tts": generate_f5tts,
@@ -586,6 +683,7 @@ final class PythonEnvironment {
         voice = request.get("voice", "default")
         output = request.get("output", "")
         models_dir = request.get("models_dir", "")
+        quality = request.get("quality", 0.5)
         if not text:
             print("ERROR: No text provided")
             sys.exit(1)
@@ -596,7 +694,7 @@ final class PythonEnvironment {
             print(f"ERROR: Unknown model '{model}'. Available: {list(GENERATORS.keys())}")
             sys.exit(1)
         try:
-            GENERATORS[model](text, output, speed, voice, models_dir=models_dir)
+            GENERATORS[model](text, output, speed, voice, models_dir=models_dir, quality=quality)
             print(output)
         except ImportError as e:
             print(f"ERROR: Model '{model}' not installed. {e}")

@@ -4,6 +4,8 @@ import Foundation
 enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
     case system = "System"
     case kokoro = "Kokoro"
+    case qwen3tts = "Qwen3-TTS"
+    case pockettts = "Pocket TTS"
     case dia = "Dia"
     case bark = "Bark"
     case f5tts = "F5-TTS"
@@ -19,14 +21,16 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .system: return "macOS System (AVSpeech)"
         case .kokoro: return "Kokoro 82M"
+        case .qwen3tts: return "Qwen3-TTS (MLX)"
+        case .pockettts: return "Pocket TTS 100M (Kyutai)"
         case .dia: return "Dia 1.6B (Nari Labs)"
         case .bark: return "Bark (Suno)"
         case .f5tts: return "F5-TTS (MLX)"
-        case .outetts: return "OuteTTS"
+        case .outetts: return "OuteTTS 1.0"
         case .melo: return "MeloTTS"
-        case .chatterbox: return "Chatterbox (Resemble AI)"
-        case .kittentts: return "KittenTTS 80M"
-        case .vibevoice: return "VibeVoice 1.5B (Microsoft)"
+        case .chatterbox: return "Chatterbox Turbo (Resemble AI)"
+        case .kittentts: return "KittenTTS 2 (MLX)"
+        case .vibevoice: return "VibeVoice Realtime 0.5B (Microsoft)"
         }
     }
 
@@ -36,6 +40,10 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
             return "Built-in macOS neural voices. No setup required. Streams instantly."
         case .kokoro:
             return "82M parameter model. Excellent quality-to-speed ratio. Fast on Apple Silicon via ONNX."
+        case .qwen3tts:
+            return "Alibaba's multilingual Qwen3-TTS, run on the Apple Silicon GPU via MLX. The quality slider picks the model: 0.6B below \"Quality\", 1.7B at \"Quality\". Apple Silicon only."
+        case .pockettts:
+            return "100M parameter TTS by Kyutai. Faster than real time on the CPU, with 20+ built-in voices. Small download, low memory."
         case .dia:
             return "1.6B parameter dialogue TTS by Nari Labs. Ultra-realistic two-speaker dialogue with emotion and nonverbal sounds. Requires GPU."
         case .bark:
@@ -43,15 +51,15 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
         case .f5tts:
             return "High-quality TTS optimized for Apple Silicon via MLX. Natural prosody."
         case .outetts:
-            return "LLM-based TTS using GGUF models. Good quality with llama.cpp backend."
+            return "LLM-based OuteTTS 1.0 (1B) running on llama.cpp with Metal. Good quality, medium speed."
         case .melo:
             return "Efficient multilingual TTS. Good balance of speed and quality."
         case .chatterbox:
-            return "0.5B parameter zero-shot voice cloning TTS by Resemble AI. Expressive with emotion control. Supports voice cloning from reference audio."
+            return "Resemble AI's Chatterbox. Turbo (350M, default) is fast and supports tags like [laugh] and [cough]. Original (500M) uses the speed slider as an exaggeration control."
         case .kittentts:
-            return "80M parameter lightweight TTS by KittenML. Fast CPU inference via ONNX. Multiple built-in voices."
+            return "KittenTTS 2 by KittenML: 1.7B ternary model, run on the Apple Silicon GPU via MLX. 115 voices and expression tags like [joyful] and <laugh>. First run downloads about 1 GB."
         case .vibevoice:
-            return "1.5B parameter long-form TTS by Microsoft. Expressive multi-speaker synthesis with voice cloning. Requires significant memory."
+            return "Microsoft's real-time VibeVoice model (0.5B). English, single speaker, robust on long text. Runs in real time on recent Apple Silicon."
         }
     }
 
@@ -61,6 +69,8 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .system: return "system"
         case .kokoro: return "kokoro"
+        case .qwen3tts: return "qwen3tts"
+        case .pockettts: return "pockettts"
         case .dia: return "dia"
         case .bark: return "bark"
         case .f5tts: return "f5tts"
@@ -77,18 +87,23 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
     }
 
     /// Pip packages needed for this model.
+    /// Versions are pinned so that existing venvs are upgraded when the app updates.
     var pipPackages: [String] {
         switch self {
         case .system: return []
-        case .kokoro: return ["kokoro-onnx", "soundfile", "numpy"]
+        case .kokoro: return ["kokoro-onnx==0.6.1", "soundfile", "numpy"]
+        case .qwen3tts: return ["mlx-audio==0.6.8", "numpy", "scipy"]
+        case .pockettts: return ["pocket-tts==4.0.1", "numpy", "scipy"]
         case .dia: return ["torch", "torchaudio", "nari-tts @ git+https://github.com/nari-labs/dia.git@2811af1c", "soundfile", "numpy"]
         case .bark: return ["suno-bark", "scipy", "numpy"]
         case .f5tts: return ["f5-tts-mlx"]
-        case .outetts: return ["outetts"]
+        case .outetts: return ["outetts==0.4.4"]
         case .melo: return ["melotts"]
-        case .chatterbox: return ["setuptools", "resemble-perth", "chatterbox-tts"]
-        case .kittentts: return ["kittentts @ https://github.com/KittenML/KittenTTS/releases/download/0.8.1/kittentts-0.8.1-py3-none-any.whl"]
-        case .vibevoice: return ["torch", "torchaudio", "transformers", "soundfile", "vibevoice @ git+https://github.com/vibevoice-community/VibeVoice.git"]
+        case .chatterbox: return ["setuptools", "resemble-perth", "chatterbox-tts==0.1.7"]
+        case .kittentts: return ["kittenml[mlx]==0.9.8"]
+        case .vibevoice: return [
+            "vibevoice[streamingtts] @ git+https://github.com/microsoft/VibeVoice.git@16fb2cb1217c9934a886e1948ffb06120caa2df5",
+        ]
         }
     }
 
@@ -108,6 +123,20 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
             ("bm_george", "George (British Male)"),
             ("bm_lewis", "Lewis (British Male)"),
         ]
+        case .qwen3tts: return [
+            ("Ryan", "Ryan (Male)"),
+            ("Aiden", "Aiden (Male)"),
+            ("Vivian", "Vivian (Female)"),
+            ("Serena", "Serena (Female)"),
+        ]
+        case .pockettts: return [
+            "alba", "anna", "azelma", "charles", "cosette", "eponine", "eve",
+            "fantine", "george", "jane", "javert", "jean", "marius", "mary",
+            "michael", "paul", "vera", "bill_boerst", "caro_davy",
+            "peter_yearsley", "stuart_bell",
+        ].map { id in
+            (id: id, label: id.split(separator: "_").map { $0.capitalized }.joined(separator: " "))
+        }
         case .dia: return [
             ("dialogue", "Dialogue ([S1]/[S2] tags)"),
             ("single", "Single Speaker ([S1] only)"),
@@ -125,26 +154,38 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
             ("v2/en_speaker_9", "Speaker 9"),
         ]
         case .outetts: return [
-            ("en_male_1", "Male 1"),
-            ("en_female_1", "Female 1"),
+            ("en-female-1-neutral", "Female 1 (Neutral)"),
+        ]
+        case .chatterbox: return [
+            ("turbo", "Turbo 350M (fast, paralinguistic tags)"),
+            ("original", "Original 500M (exaggeration control)"),
         ]
         case .kittentts: return [
-            ("expr-voice-2-f", "Voice 2 (Female)"),
-            ("expr-voice-2-m", "Voice 2 (Male)"),
-            ("expr-voice-3-f", "Voice 3 (Female)"),
-            ("expr-voice-3-m", "Voice 3 (Male)"),
-            ("expr-voice-4-f", "Voice 4 (Female)"),
-            ("expr-voice-4-m", "Voice 4 (Male)"),
-            ("expr-voice-5-f", "Voice 5 (Female)"),
-            ("expr-voice-5-m", "Voice 5 (Male)"),
+            ("Bella", "Bella (Female)"),
+            ("Jasper", "Jasper (Male)"),
+            ("Luna", "Luna (Female)"),
+            ("Bruno", "Bruno (Male)"),
+            ("Rosie", "Rosie (Female)"),
+            ("Hugo", "Hugo (Male)"),
+            ("Kiki", "Kiki (Female)"),
+            ("Leo", "Leo (Male)"),
+            ("Maeve", "Maeve (Warm storyteller, Female)"),
+            ("Victoria", "Victoria (Regal narrator, Female)"),
+            ("Marcus", "Marcus (Smooth radio DJ, Male)"),
+            ("Herbert", "Herbert (Elderly professor, Male)"),
+            ("Grace", "Grace (Soothing, Female)"),
+            ("Miles", "Miles (Gentle librarian, Male)"),
         ]
         case .vibevoice: return [
-            ("Alice", "Alice (Female)"),
             ("Carter", "Carter (Male)"),
+            ("Davis", "Davis (Male)"),
+            ("Emma", "Emma (Female)"),
             ("Frank", "Frank (Male)"),
-            ("Maya", "Maya (Female)"),
+            ("Grace", "Grace (Female)"),
+            ("Mike", "Mike (Male)"),
+            ("Samuel", "Samuel (Indian English, Male)"),
         ]
-        case .f5tts, .melo, .chatterbox: return []
+        case .f5tts, .melo: return []
         }
     }
 
@@ -153,14 +194,16 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .system: return 0.0...1.0
         case .kokoro: return 0.4...0.8
+        case .qwen3tts: return 0.6...1.0
+        case .pockettts: return 0.2...0.7
         case .dia: return 0.7...1.0
         case .bark: return 0.7...1.0
         case .f5tts: return 0.6...1.0
         case .outetts: return 0.5...0.9
         case .melo: return 0.3...0.6
         case .chatterbox: return 0.5...1.0
-        case .kittentts: return 0.3...0.7
-        case .vibevoice: return 0.7...1.0
+        case .kittentts: return 0.5...0.9
+        case .vibevoice: return 0.5...0.9
         }
     }
 }
