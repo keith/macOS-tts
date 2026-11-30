@@ -22,6 +22,8 @@ final class SpeechEngine: NSObject {
 
     /// Mirrors the local runner's state while a local model is in use.
     private var localSyncTask: Task<Void, Never>?
+    /// Whether the current speech came from a local model (vs the system voice).
+    private var playingLocal = false
 
     // System voice backend
     private let synthesizer = AVSpeechSynthesizer()
@@ -44,8 +46,9 @@ final class SpeechEngine: NSObject {
     func speak(_ text: String, settings: TTSSettings) {
         stop()
         spokenText = text
+        playingLocal = settings.selectedEngine.isLocalModel
 
-        if settings.selectedEngine.isLocalModel {
+        if playingLocal {
             speakLocal(text, settings: settings)
         } else {
             speakSystem(text, settings: settings)
@@ -69,7 +72,9 @@ final class SpeechEngine: NSObject {
     }
 
     func togglePause() {
-        if settings.selectedEngine.isLocalModel {
+        // Use the backend that is actually playing, not the current setting:
+        // the engine may have been changed in Settings while paused.
+        if playingLocal {
             localRunner.togglePause()
             syncLocalState()
         } else {

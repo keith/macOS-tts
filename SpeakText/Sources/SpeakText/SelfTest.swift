@@ -33,8 +33,23 @@ enum SelfTest {
         window.displayIfNeeded()
         report("settings sheet rendered")
 
+        // Render the main window (editor + transport controls).
+        let mainWindow = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 640, height: 480),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: false
+        )
+        mainWindow.contentView = NSHostingView(
+            rootView: ContentView(engine: SpeechEngine(), hotKeyManager: GlobalHotKeyManager())
+        )
+        mainWindow.layoutIfNeeded()
+        mainWindow.displayIfNeeded()
+        report("main window rendered")
+
         checkWordTimings()
         checkHighlighting()
+        checkCancelTerminatesProcess()
 
         report("passed")
         exit(0)
@@ -89,6 +104,36 @@ enum SelfTest {
         expect(highlighted(6) && highlighted(10), "the word is highlighted")
         expect(!highlighted(11), "text after the word is not highlighted")
         report("editor highlighting OK")
+    }
+
+    /// Stop must kill a running generation: cancelling the task that awaits
+    /// PythonEnvironment.run(terminateOnCancel:) terminates the process.
+    private static func checkCancelTerminatesProcess() {
+        var finished = false
+        var threw = false
+        let started = Date()
+        let task = Task { @MainActor in
+            do {
+                try await PythonEnvironment.shared.run("/bin/sleep", args: ["30"], terminateOnCancel: true)
+            } catch {
+                threw = true
+            }
+            finished = true
+        }
+        // Spin the main run loop so the task and process callbacks can run.
+        let cancelAt = Date().addingTimeInterval(0.3)
+        let deadline = Date().addingTimeInterval(10)
+        while !finished && Date() < deadline {
+            if Date() >= cancelAt && !task.isCancelled {
+                task.cancel()
+            }
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        }
+        let elapsed = Date().timeIntervalSince(started)
+        expect(finished, "cancelled process ended (waited \(Int(elapsed))s)")
+        expect(threw, "cancelled run threw instead of returning output")
+        expect(elapsed < 5, "cancelled process ended promptly (took \(String(format: "%.1f", elapsed))s)")
+        report("cancel terminates process OK (\(String(format: "%.2f", elapsed))s)")
     }
 
     private static func findTextView(in view: NSView?) -> NSTextView? {

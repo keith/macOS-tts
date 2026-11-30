@@ -106,7 +106,7 @@ struct ContentView: View {
                 }
             }
         case .paused:
-            Text("Paused")
+            Text("Paused. Press Enter or Resume to continue")
                 .foregroundStyle(.orange)
                 .font(.caption)
         case .error(let msg):
@@ -175,17 +175,33 @@ struct ContentView: View {
 
     @ViewBuilder
     private var controlButtons: some View {
-        if case .speaking = engine.state {
-            pauseStopButtons
-        } else if case .paused = engine.state {
-            pauseStopButtons
-        } else if case .generating = engine.state {
-            Button(action: { engine.stop() }) {
-                Image(systemName: "stop.fill")
+        Group {
+            switch engine.state {
+            case .speaking:
+                Button { engine.togglePause() } label: {
+                    Label("Pause", systemImage: "pause.fill")
+                }
+                .help("Pause. Resume continues from the same spot.")
+                stopButton(title: "Stop")
+            case .paused:
+                Button { engine.togglePause() } label: {
+                    Label("Resume", systemImage: "play.fill")
+                }
+                .help("Continue from where it paused (or press Enter)")
+                stopButton(title: "Stop")
+            case .generating:
+                stopButton(title: "Cancel")
+            case .idle, .error:
+                Button { speakText() } label: {
+                    Label("Speak", systemImage: "play.fill")
+                }
+                .help("Speak the text (or press Enter)")
+                .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
-            .buttonStyle(.borderless)
-            .help("Cancel")
         }
+        .labelStyle(.titleAndIcon)
+        .buttonStyle(.bordered)
+        .controlSize(.small)
 
         // Voice & quality indicator
         Text(settings.activeVoiceName)
@@ -197,19 +213,11 @@ struct ContentView: View {
             .clipShape(RoundedRectangle(cornerRadius: 4))
     }
 
-    @ViewBuilder
-    private var pauseStopButtons: some View {
-        Button(action: { engine.togglePause() }) {
-            Image(systemName: engine.state == .paused ? "play.fill" : "pause.fill")
+    private func stopButton(title: String) -> some View {
+        Button { engine.stop() } label: {
+            Label(title, systemImage: "stop.fill")
         }
-        .buttonStyle(.borderless)
-        .help(engine.state == .paused ? "Resume" : "Pause")
-
-        Button(action: { engine.stop() }) {
-            Image(systemName: "stop.fill")
-        }
-        .buttonStyle(.borderless)
-        .help("Stop")
+        .help(title == "Cancel" ? "Cancel generating speech" : "Stop speaking")
     }
 
     // MARK: - Highlighting
@@ -235,6 +243,11 @@ struct ContentView: View {
     private func speakText() {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
+        // Enter on paused, unchanged text resumes from the same spot.
+        if engine.state == .paused && engine.spokenText == trimmed {
+            engine.togglePause()
+            return
+        }
         engine.speak(trimmed, settings: settings)
     }
 }

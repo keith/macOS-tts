@@ -20,7 +20,9 @@ final class LocalModelRunner: NSObject {
 
     private var wordTimings: WordTimings?
     private var audioPlayer: AVAudioPlayer?
-    private var currentProcess: Process?
+    /// The in-flight install/generate/play job. Cancelling it terminates the
+    /// Python process and guarantees its audio is never played.
+    private var speakTask: Task<Void, Never>?
     private var playbackTimer: Timer?
 
     private let pyEnv = PythonEnvironment.shared
@@ -38,20 +40,27 @@ final class LocalModelRunner: NSObject {
         state = .generating
         progress = 0
 
-        Task { @MainActor in
+        speakTask = Task { @MainActor in
             do {
-                // Auto-setup venv + install if needed
+                // Auto-setup venv + install if needed. A Stop during an install
+                // lets the install finish (so the model is ready next time) but
+                // stops before generating.
                 try await pyEnv.ensureVenv(for: model)
                 try await pyEnv.installPackages(for: model)
+                try Task.checkCancellation()
 
                 let outputPath = try await generate(
                     text: text, model: model, speed: speed,
                     quality: quality, voice: voice
                 )
+                // Stop may have been pressed while the model was generating.
+                try Task.checkCancellation()
                 wordTimings = WordTimings.load(forAudioAt: outputPath)
                 try playAudio(at: outputPath)
+            } catch is CancellationError {
+                // Stopped by the user; stop() already reset the state.
             } catch {
-                if state != .idle { // not cancelled
+                if !Task.isCancelled {
                     state = .error(error.localizedDescription)
                 }
             }
@@ -59,8 +68,8 @@ final class LocalModelRunner: NSObject {
     }
 
     func stop() {
-        currentProcess?.terminate()
-        currentProcess = nil
+        speakTask?.cancel()
+        speakTask = nil
         audioPlayer?.stop()
         audioPlayer = nil
         playbackTimer?.invalidate()
@@ -116,7 +125,8 @@ final class LocalModelRunner: NSObject {
             pyEnv.pythonPath(for: model),
             args: [pyEnv.scriptPath],
             stdin: jsonString,
-            forEngine: model
+            forEngine: model,
+            terminateOnCancel: true
         )
         let trimmed = output.trimmingCharacters(in: .whitespacesAndNewlines)
 

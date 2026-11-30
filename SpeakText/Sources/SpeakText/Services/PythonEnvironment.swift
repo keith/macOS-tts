@@ -262,11 +262,34 @@ final class PythonEnvironment {
 
     // MARK: - Process Runner
 
+    /// Runs a process to completion and returns its stdout.
+    ///
+    /// With `terminateOnCancel`, cancelling the calling task terminates the
+    /// process (used for generation, so Stop really stops it). Installs leave it
+    /// off: an interrupted install is wasted work, and it finishes in the background.
     @discardableResult
     func run(_ executable: String, args: [String], stdin: String? = nil,
-             forEngine engine: TTSEngineKind? = nil) async throws -> String {
+             forEngine engine: TTSEngineKind? = nil,
+             terminateOnCancel: Bool = false) async throws -> String {
+        if terminateOnCancel {
+            try Task.checkCancellation()
+        }
+        let process = Process()
+        let handle = ProcessHandle(process)
+        return try await withTaskCancellationHandler {
+            try await runProcess(process, handle: handle, executable: executable,
+                                 args: args, stdin: stdin, forEngine: engine)
+        } onCancel: {
+            if terminateOnCancel {
+                handle.terminate()
+            }
+        }
+    }
+
+    private func runProcess(_ process: Process, handle: ProcessHandle, executable: String,
+                            args: [String], stdin: String?,
+                            forEngine engine: TTSEngineKind?) async throws -> String {
         try await withCheckedThrowingContinuation { continuation in
-            let process = Process()
             process.executableURL = URL(fileURLWithPath: executable)
             process.arguments = args
 
@@ -346,6 +369,7 @@ final class PythonEnvironment {
 
             do {
                 try process.run()
+                handle.didLaunch()
             } catch {
                 continuation.resume(throwing: error)
             }
@@ -1040,6 +1064,35 @@ final class PythonEnvironment {
     if __name__ == "__main__":
         main()
     """
+}
+
+/// Lets a task-cancellation handler (which may run on any thread) terminate a process.
+final class ProcessHandle: @unchecked Sendable {
+    private let process: Process
+    private let lock = NSLock()
+    private var cancelled = false
+
+    init(_ process: Process) {
+        self.process = process
+    }
+
+    func terminate() {
+        lock.lock()
+        defer { lock.unlock() }
+        cancelled = true
+        if process.isRunning {
+            process.terminate()
+        }
+    }
+
+    /// Call right after launching: terminates at once if cancelled before launch.
+    func didLaunch() {
+        lock.lock()
+        defer { lock.unlock() }
+        if cancelled && process.isRunning {
+            process.terminate()
+        }
+    }
 }
 
 enum PythonEnvError: LocalizedError {
