@@ -137,7 +137,9 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
         case .outetts: return ["outetts==0.4.4"]
         case .melo: return ["melotts"]
         case .chatterbox: return ["setuptools", "resemble-perth", "chatterbox-tts==0.1.7"]
-        case .kittentts: return ["kittenml[mlx]==0.9.8"]
+        // kittenml 0.9.8 only requires transformers>=4.55, but with transformers 5.x
+        // it returns truncated or silent audio. Keep it on 4.x.
+        case .kittentts: return ["kittenml[mlx]==0.9.8", "transformers<5"]
         case .vibevoice: return [
             "vibevoice[streamingtts] @ git+https://github.com/microsoft/VibeVoice.git@16fb2cb1217c9934a886e1948ffb06120caa2df5",
         ]

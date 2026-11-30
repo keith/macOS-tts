@@ -652,11 +652,9 @@ final class PythonEnvironment {
         _log("[Pocket TTS] Done.")
 
     def generate_vibevoice(text, output, speed, voice, models_dir="", **_):
-        import copy
+        import copy, hashlib
         _log("[VibeVoice] Importing torch...")
         import torch
-        from transformers.cache_utils import DynamicCache
-        from transformers.modeling_outputs import BaseModelOutputWithPast
         _log("[VibeVoice] Importing model classes...")
         from vibevoice.modular.modeling_vibevoice_streaming_inference import VibeVoiceStreamingForConditionalGenerationInference
         from vibevoice.processor.vibevoice_streaming_processor import VibeVoiceStreamingProcessor
@@ -689,8 +687,16 @@ final class PythonEnvironment {
             model.eval()
             model.set_ddpm_inference_steps(num_steps=5)
             _log(f"[VibeVoice] Loading voice {voice_name}...")
-            with torch.serialization.safe_globals([BaseModelOutputWithPast, DynamicCache]):
-                prefilled = torch.load(voice_path, map_location=device, weights_only=True)
+            # The voice prompts pickle transformers output objects, which current
+            # PyTorch refuses to load with weights_only=True. Load them fully, but
+            # only after checking the file is byte-for-byte the pinned upstream one.
+            with open(voice_path, "rb") as fh:
+                digest = hashlib.sha256(fh.read()).hexdigest()
+            if digest != VIBEVOICE_VOICE_SHA256[voice_map[voice_name]]:
+                raise RuntimeError(
+                    f"Voice file {voice_path} failed its integrity check. Delete it so the app downloads it again."
+                )
+            prefilled = torch.load(voice_path, map_location=device, weights_only=False)
             inputs = processor.process_input_with_cached_prompt(
                 text=text, cached_prompt=prefilled,
                 padding=True, return_tensors="pt", return_attention_mask=True,
@@ -710,6 +716,18 @@ final class PythonEnvironment {
                 raise RuntimeError("VibeVoice produced no audio")
             processor.save_audio(outputs.speech_outputs[0], output_path=output)
         _log("[VibeVoice] Done.")
+
+    # SHA-256 of the VibeVoice voice prompts at the commit pinned in
+    # PythonEnvironment.modelFileURLs. Update both together.
+    VIBEVOICE_VOICE_SHA256 = {
+        "en-Carter_man": "a7bfdf1cd4939c22469bcfc6f427ae9c4467b3df46c2c14303a39c294cfc6897",
+        "en-Davis_man": "67561d63bfa2153616e4c02fd967007c182593fc53738a6ad94bf5f84e8832ac",
+        "en-Emma_woman": "75b15c481e0d848991f1789620aa9929c583ec2c5f701f8152362cf74498bbf8",
+        "en-Frank_man": "acaa8f1a4f46a79f8f5660cfb7a3af06ef473389319df7debc07376fdc840e47",
+        "en-Grace_woman": "5f0ef02a3f3cace04cf721608b65273879466bb15fe4044e46ec6842190f6bb1",
+        "en-Mike_man": "afb64b580fbc6fab09af04572bbbd2b3906ff8ed35a28731a90b8681e47bdc89",
+        "in-Samuel_man": "b6ec5e8cde4006aa3f26fde0422124f3296f83f5738b5b4506268855a305cb06",
+    }
 
     GENERATORS = {
         "supertonic": generate_supertonic,
