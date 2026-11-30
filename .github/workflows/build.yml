@@ -92,6 +92,26 @@ jobs:
           codesign --verify --deep --strict "$MNT/SpeakText.app"
           echo "zip and dmg both contain a valid SpeakText.app"
 
+      - name: Launch smoke test (packaged app, build dir hidden)
+        run: |
+          # SwiftPM's resource accessors fall back to an absolute path inside the
+          # build directory, which exists here but never on a user's Mac. Hide it
+          # so the test sees what a downloaded app sees.
+          mv .build .build.hidden
+          trap 'mv .build.hidden .build' EXIT
+
+          UNZIP="$(mktemp -d)"
+          ditto -x -k dist/SpeakText.zip "$UNZIP"
+          MNT="$(mktemp -d)"
+          hdiutil attach dist/SpeakText.dmg -readonly -nobrowse -mountpoint "$MNT"
+          trap 'hdiutil detach "$MNT" -force >/dev/null 2>&1 || true; mv .build.hidden .build' EXIT
+
+          for APP in "$UNZIP/SpeakText.app" "$MNT/SpeakText.app"; do
+            echo "== $APP"
+            # The timeout guards against a hang; a crash or failure exits non-zero.
+            timeout 120 "$APP/Contents/MacOS/SpeakText" --self-test
+          done
+
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ inputs.artifact-name }}

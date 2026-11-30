@@ -6,6 +6,12 @@ struct SpeakTextApp: App {
     @State private var engine = SpeechEngine()
     @State private var hotKeyManager = GlobalHotKeyManager()
 
+    init() {
+        if SelfTest.isRequested {
+            SelfTest.run()
+        }
+    }
+
     var body: some Scene {
         WindowGroup {
             ContentView(engine: engine, hotKeyManager: hotKeyManager)
