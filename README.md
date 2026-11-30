@@ -62,8 +62,8 @@ No setup required. Uses Apple's `AVSpeechSynthesizer` with neural voices on the 
 
 | Model | Quality | Speed | Notes |
 |-------|---------|-------|-------|
-| **Supertonic 3** (Supertone) — *default* | Excellent | Fastest | ONNX on the CPU, 10 voices, 31 languages. Near-Kokoro naturalness at several times the speed. The quality slider sets 5–12 synthesis steps. |
-| **Kokoro 82M** | Excellent | Fast | Slightly more natural than Supertonic, but slower. |
+| **Kokoro 82M** — *default* | Excellent | Fastest | ONNX on the CPU. The best naturalness of the small models, and the fastest of them on Apple Silicon. |
+| **Supertonic 3** (Supertone) | Excellent | Fast | ONNX on the CPU, 10 voices, 31 languages. The quality slider sets 5–12 synthesis steps. |
 | **Qwen3-TTS** (MLX) | Excellent | Medium | Alibaba's multilingual model via `mlx-audio`. The quality slider picks 0.6B or 1.7B. Apple Silicon only. |
 | **VoxCPM2 2B** (OpenBMB, MLX) | Excellent | Medium | 48 kHz output; voices are text descriptions (voice design). 8-bit weights, about 3 GB. |
 | **Voxtral TTS 4B** (Mistral, MLX) | Best | Slow | 20 expressive preset voices, 9 languages. bf16 weights, needs 16 GB+ RAM. CC BY-NC weights. |
@@ -79,7 +79,7 @@ No setup required. Uses Apple's `AVSpeechSynthesizer` with neural voices on the 
 
 Model weights are downloaded from Hugging Face on first use, so the first run of each model is slow.
 
-**Why Supertonic 3 is the default:** on an M2-class Mac the small CPU models are the best speed/quality trade. In a [CPU benchmark](https://raw.githubusercontent.com/gauravvij/kokoro-tts-vs-supertonic-3-tts/main/results/benchmark_report.md), Supertonic 3 at 5 steps reached UTMOS 4.32 at 4.2× real time, against Kokoro's 4.44 at 1.6× and Pocket TTS's 4.10 at 1.4×. SpeakText never runs Supertonic below 5 steps, because at 2 steps quality collapses (UTMOS 1.53).
+**Why Kokoro is the default:** on M-series Macs it gives the best quality for the speed. In an [Apple M4 benchmark](https://5uck1ess.github.io/tts-bench/mac-default/speed.html), Kokoro on the CPU ran at 10.0× real time, against 7.8× for Pocket TTS and 4.8× for Supertonic 3. It also has the highest predicted naturalness of the three (UTMOS ≈4.45, per the [small CPU TTS benchmark](https://erogol.com/small_tts_bench/)). An M2 is slower than an M4 but should rank them the same way. Two caveats: Pocket TTS starts speaking much sooner (44 ms vs 749 ms to first audio), and on x86 CPUs Supertonic is the faster one ([benchmark](https://raw.githubusercontent.com/gauravvij/kokoro-tts-vs-supertonic-3-tts/main/results/benchmark_report.md)). SpeakText never runs Supertonic below 5 steps, because at 2 steps quality collapses (UTMOS 1.53).
 
 ## CI and Releases
 

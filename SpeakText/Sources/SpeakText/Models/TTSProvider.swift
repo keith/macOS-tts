@@ -5,9 +5,9 @@ import Foundation
 /// UserDefaults, so never change an existing one.
 enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
     case system = "System"
-    case supertonic = "Supertonic"
     case kokoro = "Kokoro"
     case pockettts = "Pocket TTS"
+    case supertonic = "Supertonic"
     case qwen3tts = "Qwen3-TTS"
     case voxcpm2 = "VoxCPM2"
     case voxtral = "Voxtral TTS"
@@ -20,19 +20,21 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
     case outetts = "OuteTTS"
     case melo = "MeloTTS"
 
-    /// Default engine for new installs. Supertonic 3 is the best quality-per-second
-    /// option on M-series CPUs: near-Kokoro naturalness at several times the speed.
-    static let recommendedDefault: TTSEngineKind = .supertonic
+    /// Default engine for new installs. On Apple Silicon, Kokoro is the best
+    /// quality-per-second option: in an Apple M4 benchmark it ran ~10x real time
+    /// on the CPU (vs ~4.8x for Supertonic 3 and ~7.8x for Pocket TTS) while
+    /// scoring the highest predicted naturalness (UTMOS ~4.45) of the small models.
+    static let recommendedDefault: TTSEngineKind = .kokoro
 
     var id: String { rawValue }
 
     var displayName: String {
         switch self {
         case .system: return "macOS System (AVSpeech)"
-        case .supertonic: return "Supertonic 3 (Supertone) — Recommended"
+        case .supertonic: return "Supertonic 3 (Supertone)"
         case .voxcpm2: return "VoxCPM2 2B (MLX)"
         case .voxtral: return "Voxtral TTS 4B (Mistral, MLX)"
-        case .kokoro: return "Kokoro 82M"
+        case .kokoro: return "Kokoro 82M — Recommended"
         case .qwen3tts: return "Qwen3-TTS (MLX)"
         case .pockettts: return "Pocket TTS 100M (Kyutai)"
         case .dia: return "Dia 1.6B (Nari Labs)"
@@ -51,7 +53,7 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
         case .system:
             return "Built-in macOS neural voices. No setup required. Streams instantly."
         case .supertonic:
-            return "Supertone's Supertonic 3, a small on-device model run with ONNX on the CPU. Close to Kokoro's naturalness at several times its speed; 31 languages, 10 voices. The quality slider sets the synthesis steps (5–12)."
+            return "Supertone's Supertonic 3, a small on-device model run with ONNX on the CPU. Natural-sounding, 31 languages, 10 voices; about half Kokoro's speed on Apple Silicon. The quality slider sets the synthesis steps (5–12)."
         case .voxcpm2:
             return "OpenBMB's 2B tokenizer-free model with 48 kHz output, run via MLX (8-bit). Each voice is a text description of a speaker (voice design). Apple Silicon only; about 3 GB of memory."
         case .voxtral:
