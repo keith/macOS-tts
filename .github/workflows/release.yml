@@ -1,7 +1,12 @@
-# Push a tag like v1.2.0 to build the app and publish a GitHub release whose
-# downloads are SpeakText.dmg and SpeakText.zip. Tags with a hyphen
-# (v1.2.0-beta.1) are published as pre-releases.
+# Publishes a GitHub release whose downloads are SpeakText.dmg and
+# SpeakText.zip. Two ways to trigger it:
 #
+#   1. Actions tab -> Release -> "Run workflow": pick the branch, enter a
+#      version like 1.2.0. The tag v1.2.0 is created on that branch's latest
+#      commit when the release is published.
+#   2. Push a tag: git tag v1.2.0 && git push origin v1.2.0
+#
+# Versions with a hyphen (1.2.0-beta.1) are published as pre-releases.
 # The release is created as a draft, its downloads are verified, and only then
 # is it published (see .github/scripts/publish-release.sh).
 name: Release
@@ -9,9 +14,15 @@ name: Release
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to release, without the "v" (e.g. 1.2.0 or 1.2.0-beta.1)
+        required: true
+        type: string
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ inputs.version || github.ref_name }}
   cancel-in-progress: false
 
 permissions:
@@ -23,15 +34,30 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.v.outputs.version }}
+      tag: ${{ steps.v.outputs.tag }}
     steps:
       - id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_VERSION: ${{ inputs.version }}
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            VERSION="${INPUT_VERSION#v}"
+            # A manual run creates the tag itself, so it must not exist yet.
+            if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v$VERSION" --silent 2>/dev/null; then
+              echo "::error::Tag v$VERSION already exists. Pick a new version, or delete the old tag and release first."
+              exit 1
+            fi
+          else
+            VERSION="${GITHUB_REF_NAME#v}"
+          fi
           if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?(-[0-9A-Za-z.]+)?$ ]]; then
-            echo "::error::Tag $GITHUB_REF_NAME is not a version tag like v1.2.3"
+            echo "::error::'$VERSION' is not a version like 1.2.3 or 1.2.3-beta.1"
             exit 1
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Releasing v$VERSION from $GITHUB_REF_NAME ($GITHUB_SHA)"
 
   build:
     needs: version
@@ -56,9 +82,12 @@ jobs:
           name: SpeakText-release
           path: dist
 
+      # For a manual run the tag does not exist yet: the draft targets this
+      # commit, and GitHub creates the tag when the draft is published. Tags
+      # created with the workflow token do not re-trigger this workflow.
       - name: Publish release with downloads
         env:
           GH_TOKEN: ${{ github.token }}
         run: >-
           bash .github/scripts/publish-release.sh publish
-          "$GITHUB_REF_NAME" "${{ needs.version.outputs.version }}" dist
+          "${{ needs.version.outputs.tag }}" "${{ needs.version.outputs.version }}" dist
