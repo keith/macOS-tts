@@ -39,7 +39,7 @@ swift build && swift run
 
 SpeakText bundles [`uv`](https://github.com/astral-sh/uv) inside the .app. When you select a local AI model:
 
-1. A Python virtual environment per model is automatically created under `~/Library/Application Support/SpeakText/venvs/`
+1. A Python virtual environment per model is automatically created under `~/Library/Application Support/SpeakText/venvs/` (the `mlx-audio` models share one)
 2. The model's pip packages are installed into the venv via the bundled `uv`
 3. All inference runs inside this isolated venv — no system Python changes
 
@@ -54,8 +54,11 @@ No setup required. Uses Apple's `AVSpeechSynthesizer` with neural voices on the 
 
 | Model | Quality | Speed | Notes |
 |-------|---------|-------|-------|
-| **Kokoro 82M** | Excellent | Fast | Best quality/speed ratio. Recommended. |
+| **Supertonic 3** (Supertone) — *default* | Excellent | Fastest | ONNX on the CPU, 10 voices, 31 languages. Near-Kokoro naturalness at several times the speed. The quality slider sets 5–12 synthesis steps. |
+| **Kokoro 82M** | Excellent | Fast | Slightly more natural than Supertonic, but slower. |
 | **Qwen3-TTS** (MLX) | Excellent | Medium | Alibaba's multilingual model via `mlx-audio`. The quality slider picks 0.6B or 1.7B. Apple Silicon only. |
+| **VoxCPM2 2B** (OpenBMB, MLX) | Excellent | Medium | 48 kHz output; voices are text descriptions (voice design). 8-bit weights, about 3 GB. |
+| **Voxtral TTS 4B** (Mistral, MLX) | Best | Slow | 20 expressive preset voices, 9 languages. bf16 weights, needs 16 GB+ RAM. CC BY-NC weights. |
 | **Pocket TTS** (Kyutai) | Very good | Fast | 100M parameters, faster than real time on CPU, 20+ voices. |
 | **KittenTTS 2** (MLX) | Excellent | Medium | 1.7B ternary model on the GPU via MLX. 115 voices, `[emotion]` and `<laugh>` tags. |
 | **Chatterbox Turbo** (Resemble AI) | Excellent | Medium | 350M Turbo by default, with `[laugh]`/`[cough]` tags; the original 500M model is a voice option. |
@@ -67,6 +70,19 @@ No setup required. Uses Apple's `AVSpeechSynthesizer` with neural voices on the 
 | **MeloTTS** | Good | Fast | Efficient multilingual TTS. |
 
 Model weights are downloaded from Hugging Face on first use, so the first run of each model is slow.
+
+**Why Supertonic 3 is the default:** on an M2-class Mac the small CPU models are the best speed/quality trade. In a [CPU benchmark](https://raw.githubusercontent.com/gauravvij/kokoro-tts-vs-supertonic-3-tts/main/results/benchmark_report.md), Supertonic 3 at 5 steps reached UTMOS 4.32 at 4.2× real time, against Kokoro's 4.44 at 1.6× and Pocket TTS's 4.10 at 1.4×. SpeakText never runs Supertonic below 5 steps, because at 2 steps quality collapses (UTMOS 1.53).
+
+## CI and Releases
+
+- **CI** (`.github/workflows/ci.yml`) builds and bundles the app on every push and pull request, on a macOS 15 Apple Silicon runner. The zipped `.app` is attached to each run as an artifact.
+- **Release** (`.github/workflows/release.yml`): push a version tag to publish a GitHub release with `SpeakText-<version>.zip`:
+  ```bash
+  git tag v1.1.0 && git push origin v1.1.0
+  ```
+  The tag's version is stamped into `Info.plist`. Tags with a suffix (e.g. `v1.1.0-beta.1`) are marked as pre-releases.
+
+Both workflows share `.github/workflows/build.yml`, so CI always tests the exact build that gets released. Builds are arm64 only and ad-hoc signed (not notarized). After downloading a release, clear the quarantine flag with `xattr -dr com.apple.quarantine /Applications/SpeakText.app`.
 
 ## Global Hotkey
 

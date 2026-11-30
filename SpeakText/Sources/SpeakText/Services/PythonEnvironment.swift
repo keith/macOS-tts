@@ -26,10 +26,10 @@ final class PythonEnvironment {
             .appendingPathComponent("SpeakText", isDirectory: true)
     }
 
-    /// ~/Library/Application Support/SpeakText/venv/<engine>/
+    /// ~/Library/Application Support/SpeakText/venvs/<venvID>/
     func venvDir(for engine: TTSEngineKind) -> URL {
         appSupportDir.appendingPathComponent("venvs", isDirectory: true)
-            .appendingPathComponent(engine.pythonModelID, isDirectory: true)
+            .appendingPathComponent(engine.venvID, isDirectory: true)
     }
 
     /// Python executable inside a per-model venv.
@@ -382,6 +382,9 @@ final class PythonEnvironment {
 
     def check_available(model_name=None):
         models = {
+            "supertonic": "supertonic",
+            "voxcpm2": "mlx_audio",
+            "voxtral": "mlx_audio",
             "kokoro": "kokoro_onnx",
             "qwen3tts": "mlx_audio",
             "pockettts": "pocket_tts",
@@ -569,11 +572,66 @@ final class PythonEnvironment {
             _log(f"[Qwen3-TTS] Generating speech with speaker {speaker}...")
             # The default split pattern is a newline, so multi-line text yields one result per line.
             results = list(model.generate_custom_voice(text=text, speaker=speaker, language="auto"))
+        _write_mlx_results(output, results, "Qwen3-TTS")
+
+    def _write_mlx_results(output, results, label):
+        # mlx-audio generators yield one GenerationResult per text segment.
+        import numpy as np
         if not results:
-            raise RuntimeError("Qwen3-TTS produced no audio")
+            raise RuntimeError(f"{label} produced no audio")
         audio = np.concatenate([np.array(r.audio, dtype=np.float32).reshape(-1) for r in results])
         _write_wav(output, audio, results[0].sample_rate)
-        _log("[Qwen3-TTS] Done.")
+        _log(f"[{label}] Done.")
+
+    def generate_supertonic(text, output, speed, voice, models_dir="", quality=0.5, **_):
+        from supertonic import TTS
+        name = _pick_voice(voice, ["F1", "F2", "F3", "F4", "F5", "M1", "M2", "M3", "M4", "M5"], "F1")
+        # More diffusion steps = better quality. Never go below 5: at 2 steps the
+        # output is badly degraded (UTMOS ~1.5 vs ~4.3 at 5 steps).
+        steps = 5 if quality < 0.33 else (8 if quality < 0.66 else 12)
+        with _quiet_stdout():
+            _log("[Supertonic] Loading Supertonic 3 (first run downloads the model)...")
+            tts = TTS(model="supertonic-3")
+            style = tts.get_voice_style(name)
+            _log(f"[Supertonic] Generating speech with voice {name}, {steps} steps...")
+            wav, _duration = tts.synthesize(text, voice_style=style, total_steps=steps, speed=speed, lang="en")
+        _write_wav(output, wav, tts.sample_rate)
+        _log("[Supertonic] Done.")
+
+    VOXCPM2_VOICES = {
+        "warm_female": "A young woman with a warm, gentle voice, speaking naturally",
+        "narrator_female": "A clear, articulate female narrator speaking at a measured pace",
+        "calm_male": "A middle-aged man with a calm, deep and steady voice",
+        "bright_male": "An energetic young man with a bright, friendly voice",
+        "elderly_male": "A wise elderly man with a slow, warm and slightly raspy voice",
+    }
+
+    def generate_voxcpm2(text, output, speed, voice, models_dir="", quality=0.5, **_):
+        from mlx_audio.tts.utils import load_model
+        name = _pick_voice(voice, VOXCPM2_VOICES, "warm_female")
+        steps = 6 if quality < 0.33 else (10 if quality < 0.66 else 16)
+        model_id = "mlx-community/VoxCPM2-8bit"
+        with _quiet_stdout():
+            _log(f"[VoxCPM2] Loading {model_id} (first run downloads the model)...")
+            model = load_model(model_id)
+            _log(f"[VoxCPM2] Generating speech ({name}, {steps} steps)...")
+            results = list(model.generate(
+                text=text, instruct=VOXCPM2_VOICES[name], inference_timesteps=steps,
+            ))
+        _write_mlx_results(output, results, "VoxCPM2")
+
+    def generate_voxtral(text, output, speed, voice, models_dir="", **_):
+        from mlx_audio.tts.utils import load_model
+        name = _pick_voice(voice, [
+            "casual_male", "casual_female", "cheerful_female", "neutral_male", "neutral_female",
+        ], "casual_male")
+        model_id = "mlx-community/Voxtral-4B-TTS-2603-mlx-bf16"
+        with _quiet_stdout():
+            _log(f"[Voxtral] Loading {model_id} (first run downloads about 8 GB)...")
+            model = load_model(model_id)
+            _log(f"[Voxtral] Generating speech with voice {name}...")
+            results = list(model.generate(text=text, voice=name))
+        _write_mlx_results(output, results, "Voxtral")
 
     def generate_pockettts(text, output, speed, voice, models_dir="", **_):
         from pocket_tts import TTSModel
@@ -654,6 +712,9 @@ final class PythonEnvironment {
         _log("[VibeVoice] Done.")
 
     GENERATORS = {
+        "supertonic": generate_supertonic,
+        "voxcpm2": generate_voxcpm2,
+        "voxtral": generate_voxtral,
         "kokoro": generate_kokoro,
         "qwen3tts": generate_qwen3tts,
         "pockettts": generate_pockettts,

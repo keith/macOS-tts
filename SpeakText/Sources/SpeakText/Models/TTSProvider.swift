@@ -1,25 +1,37 @@
 import Foundation
 
 /// The TTS engine backend to use.
+/// Case order is the order shown in Settings. Raw values are persisted in
+/// UserDefaults, so never change an existing one.
 enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
     case system = "System"
+    case supertonic = "Supertonic"
     case kokoro = "Kokoro"
-    case qwen3tts = "Qwen3-TTS"
     case pockettts = "Pocket TTS"
+    case qwen3tts = "Qwen3-TTS"
+    case voxcpm2 = "VoxCPM2"
+    case voxtral = "Voxtral TTS"
+    case kittentts = "KittenTTS"
+    case chatterbox = "Chatterbox"
+    case vibevoice = "VibeVoice"
     case dia = "Dia"
     case bark = "Bark"
     case f5tts = "F5-TTS"
     case outetts = "OuteTTS"
     case melo = "MeloTTS"
-    case chatterbox = "Chatterbox"
-    case kittentts = "KittenTTS"
-    case vibevoice = "VibeVoice"
+
+    /// Default engine for new installs. Supertonic 3 is the best quality-per-second
+    /// option on M-series CPUs: near-Kokoro naturalness at several times the speed.
+    static let recommendedDefault: TTSEngineKind = .supertonic
 
     var id: String { rawValue }
 
     var displayName: String {
         switch self {
         case .system: return "macOS System (AVSpeech)"
+        case .supertonic: return "Supertonic 3 (Supertone) — Recommended"
+        case .voxcpm2: return "VoxCPM2 2B (MLX)"
+        case .voxtral: return "Voxtral TTS 4B (Mistral, MLX)"
         case .kokoro: return "Kokoro 82M"
         case .qwen3tts: return "Qwen3-TTS (MLX)"
         case .pockettts: return "Pocket TTS 100M (Kyutai)"
@@ -38,6 +50,12 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .system:
             return "Built-in macOS neural voices. No setup required. Streams instantly."
+        case .supertonic:
+            return "Supertone's Supertonic 3, a small on-device model run with ONNX on the CPU. Close to Kokoro's naturalness at several times its speed; 31 languages, 10 voices. The quality slider sets the synthesis steps (5–12)."
+        case .voxcpm2:
+            return "OpenBMB's 2B tokenizer-free model with 48 kHz output, run via MLX (8-bit). Each voice is a text description of a speaker (voice design). Apple Silicon only; about 3 GB of memory."
+        case .voxtral:
+            return "Mistral's 4B expressive TTS with 20 preset voices across 9 languages, run via MLX (bf16). High quality but large: needs 16 GB of memory or more. Weights are licensed CC BY-NC (non-commercial)."
         case .kokoro:
             return "82M parameter model. Excellent quality-to-speed ratio. Fast on Apple Silicon via ONNX."
         case .qwen3tts:
@@ -68,6 +86,9 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
     var pythonModelID: String {
         switch self {
         case .system: return "system"
+        case .supertonic: return "supertonic"
+        case .voxcpm2: return "voxcpm2"
+        case .voxtral: return "voxtral"
         case .kokoro: return "kokoro"
         case .qwen3tts: return "qwen3tts"
         case .pockettts: return "pockettts"
@@ -86,13 +107,27 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
         self != .system
     }
 
+    /// Engines that run through mlx-audio share one venv (and one install of its
+    /// dependencies); every other engine gets its own to avoid version conflicts.
+    var venvID: String {
+        switch self {
+        case .qwen3tts, .voxcpm2, .voxtral: return "mlx-audio"
+        default: return pythonModelID
+        }
+    }
+
+    /// Shared by every engine with venvID "mlx-audio". The [tts] extra brings in
+    /// mistral-common, which Voxtral's tokenizer needs.
+    private static let mlxAudioPackages = ["mlx-audio[tts]==0.6.8", "numpy", "scipy"]
+
     /// Pip packages needed for this model.
     /// Versions are pinned so that existing venvs are upgraded when the app updates.
     var pipPackages: [String] {
         switch self {
         case .system: return []
+        case .supertonic: return ["supertonic==1.3.1", "numpy", "scipy"]
         case .kokoro: return ["kokoro-onnx==0.6.1", "soundfile", "numpy"]
-        case .qwen3tts: return ["mlx-audio==0.6.8", "numpy", "scipy"]
+        case .qwen3tts, .voxcpm2, .voxtral: return Self.mlxAudioPackages
         case .pockettts: return ["pocket-tts==4.0.1", "numpy", "scipy"]
         case .dia: return ["torch", "torchaudio", "nari-tts @ git+https://github.com/nari-labs/dia.git@2811af1c", "soundfile", "numpy"]
         case .bark: return ["suno-bark", "scipy", "numpy"]
@@ -111,6 +146,27 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
     var availableVoices: [(id: String, label: String)] {
         switch self {
         case .system: return [] // handled separately via AVSpeechSynthesisVoice
+        case .supertonic: return [
+            ("F1", "F1 (Female)"), ("F2", "F2 (Female)"), ("F3", "F3 (Female)"),
+            ("F4", "F4 (Female)"), ("F5", "F5 (Female)"),
+            ("M1", "M1 (Male)"), ("M2", "M2 (Male)"), ("M3", "M3 (Male)"),
+            ("M4", "M4 (Male)"), ("M5", "M5 (Male)"),
+        ]
+        case .voxcpm2: return [
+            // Keys are mapped to voice-design descriptions in the Python script.
+            ("warm_female", "Warm, gentle woman"),
+            ("narrator_female", "Clear female narrator"),
+            ("calm_male", "Calm, deep-voiced man"),
+            ("bright_male", "Energetic young man"),
+            ("elderly_male", "Wise older man"),
+        ]
+        case .voxtral: return [
+            ("casual_male", "Casual (Male)"),
+            ("casual_female", "Casual (Female)"),
+            ("cheerful_female", "Cheerful (Female)"),
+            ("neutral_male", "Neutral (Male)"),
+            ("neutral_female", "Neutral (Female)"),
+        ]
         case .kokoro: return [
             ("af_bella", "Bella (Female)"),
             ("af_sarah", "Sarah (Female)"),
@@ -193,6 +249,9 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
     var recommendedQuality: ClosedRange<Double> {
         switch self {
         case .system: return 0.0...1.0
+        case .supertonic: return 0.2...0.8
+        case .voxcpm2: return 0.6...1.0
+        case .voxtral: return 0.7...1.0
         case .kokoro: return 0.4...0.8
         case .qwen3tts: return 0.6...1.0
         case .pockettts: return 0.2...0.7

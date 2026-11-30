@@ -140,7 +140,7 @@ final class TTSSettings {
            let engine = TTSEngineKind(rawValue: engineRaw) {
             self.selectedEngine = engine
         } else {
-            self.selectedEngine = .kokoro
+            self.selectedEngine = TTSEngineKind.recommendedDefault
         }
 
         scanVoices()
