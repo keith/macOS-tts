@@ -489,7 +489,9 @@ final class PythonEnvironment {
                     sampler_config=outetts.SamplerConfig(temperature=0.4),
                 )
             )
-            gen.save(output)
+        # ModelOutput.save() uses torchaudio.save, which in torchaudio >= 2.9 needs
+        # torchcodec plus system FFmpeg. Write the WAV directly instead.
+        _write_wav(output, gen.audio.detach().cpu().numpy(), gen.sr)
 
     def generate_melo(text, output, speed, voice, models_dir="", **_):
         from melotts.api import TTS as MeloTTS
@@ -539,7 +541,8 @@ final class PythonEnvironment {
                 exaggeration = speed  # repurpose speed slider as expressiveness
                 wav = model.generate(text, exaggeration=exaggeration)
         _log(f"[Chatterbox] Saving audio to {output}...")
-        ta.save(output, wav, model.sr)
+        # Not torchaudio.save: newer torchaudio needs torchcodec + FFmpeg for it.
+        _write_wav(output, wav.squeeze().detach().cpu().numpy(), model.sr)
         _log("[Chatterbox] Done.")
 
     def generate_kittentts(text, output, speed, voice, models_dir="", **_):
@@ -776,7 +779,8 @@ final class PythonEnvironment {
             GENERATORS[model](text, output, speed, voice, models_dir=models_dir, quality=quality)
             print(output)
         except ImportError as e:
-            print(f"ERROR: Model '{model}' not installed. {e}")
+            traceback.print_exc(file=sys.stderr)
+            print(f"ERROR: Missing Python module for '{model}' (try reinstalling it in Settings): {e}")
             sys.exit(1)
         except Exception as e:
             traceback.print_exc(file=sys.stderr)
