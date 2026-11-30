@@ -50,6 +50,7 @@ enum SelfTest {
         checkWordTimings()
         checkHighlighting()
         checkCancelTerminatesProcess()
+        checkStreamingWorker()
 
         report("passed")
         exit(0)
@@ -134,6 +135,103 @@ enum SelfTest {
         expect(threw, "cancelled run threw instead of returning output")
         expect(elapsed < 5, "cancelled process ended promptly (took \(String(format: "%.1f", elapsed))s)")
         report("cancel terminates process OK (\(String(format: "%.2f", elapsed))s)")
+    }
+
+    /// The embedded script runs as a streaming worker: sentences arrive one at a
+    /// time with word ranges into the full text, repeats come from the cache, and
+    /// the worker keeps serving after a cancel. Uses the system Python and the
+    /// script's dependency-free "selftest" engine.
+    private static func checkStreamingWorker() {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("speaktext-selftest-\(UUID().uuidString)", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let script = dir.appendingPathComponent("speaktext_tts.py").path
+        let cache = dir.appendingPathComponent("cache").path
+        do {
+            try PythonEnvironment.embeddedScript.write(toFile: script, atomically: true, encoding: .utf8)
+        } catch {
+            fail("could not write script: \(error)")
+        }
+
+        var log = ""
+        let worker: TTSWorker
+        do {
+            worker = try TTSWorker(
+                python: "/usr/bin/python3", script: script,
+                environment: ProcessInfo.processInfo.environment, venvID: "selftest",
+                log: { log += $0 }
+            )
+        } catch {
+            fail("worker did not start: \(error)")
+        }
+        defer { worker.terminate() }
+
+        func speak(_ id: String, _ text: String, voice: String = "default",
+                   cancelAfterFirstChunk: Bool = false) -> [TTSWorker.Event] {
+            var events: [TTSWorker.Event] = []
+            var finished = false
+            do {
+                try worker.speak(id: id, request: [
+                    "model": "selftest", "text": text, "voice": voice, "cache_dir": cache,
+                ]) { event in
+                    events.append(event)
+                    switch event {
+                    case .chunk where cancelAfterFirstChunk:
+                        worker.cancel(id: id)
+                        finished = true
+                    case .done, .cancelled, .error:
+                        finished = true
+                    default:
+                        break
+                    }
+                }
+            } catch {
+                fail("could not send request \(id): \(error)")
+            }
+            let deadline = Date().addingTimeInterval(30)
+            while !finished && Date() < deadline {
+                RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+            }
+            expect(finished, "worker answered request \(id). Log: \(log.suffix(800))")
+            for case .error(let message) in events {
+                fail("worker error for \(id): \(message). Log: \(log.suffix(800))")
+            }
+            return events
+        }
+
+        let text = "Streaming starts with the first sentence. Then the second sentence arrives."
+        let first = speak("first", text)
+        var plan: [NSRange] = []
+        var chunks: [(url: URL, words: [WordTimings.Word], cached: Bool)] = []
+        for event in first {
+            if case .plan(let ranges) = event { plan = ranges }
+            if case .chunk(_, let url, let words, let cached) = event { chunks.append((url, words, cached)) }
+        }
+        let ns = text as NSString
+        expect(plan.count == 2, "text split into 2 sentences (got \(plan.count))")
+        expect(chunks.count == 2, "2 sentences streamed (got \(chunks.count))")
+        expect(chunks.allSatisfy { FileManager.default.fileExists(atPath: $0.url.path) }, "sentence audio files exist")
+        expect(chunks.allSatisfy { !$0.cached }, "first request is generated, not cached")
+        if chunks.count == 2, let firstWord = chunks[1].words.first {
+            expect(ns.substring(with: firstWord.range) == "Then", "word ranges point into the full text")
+        } else {
+            fail("second sentence has word timings")
+        }
+
+        let again = speak("again", text)
+        let cachedFlags = again.compactMap { event -> Bool? in
+            if case .chunk(_, _, _, let cached) = event { return cached }
+            return nil
+        }
+        expect(cachedFlags == [true, true], "repeat is served from the cache (got \(cachedFlags))")
+
+        let slowText = (1...6).map { "This is slow sentence number \($0)." }.joined(separator: " ")
+        _ = speak("slow", slowText, voice: "slow", cancelAfterFirstChunk: true)
+        let after = speak("after", "The worker keeps serving after a cancel.")
+        expect(after.contains { if case .done = $0 { return true } else { return false } },
+               "worker still works after a cancel")
+        report("streaming worker OK")
     }
 
     private static func findTextView(in view: NSView?) -> NSTextView? {

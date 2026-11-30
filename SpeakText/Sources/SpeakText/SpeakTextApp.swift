@@ -7,9 +7,13 @@ struct SpeakTextApp: App {
     @State private var hotKeyManager = GlobalHotKeyManager()
 
     init() {
+        // Writing to a TTS worker that has just exited must fail with an error,
+        // not kill the app with SIGPIPE.
+        signal(SIGPIPE, SIG_IGN)
         if SelfTest.isRequested {
             SelfTest.run()
         }
+        PythonEnvironment.shared.prepare()
     }
 
     var body: some Scene {

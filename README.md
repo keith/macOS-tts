@@ -51,11 +51,18 @@ cd SpeakText
 swift build && swift run
 ```
 
+The Python backend lives in `SpeakText/python/speaktext_tts.py` and is embedded into the app. After editing it, regenerate the embedded copy and run its tests (CI checks both):
+
+```bash
+python3 SpeakText/scripts/embed_python.py
+python3 -m unittest discover -s SpeakText/python
+```
+
 ## How Model Installation Works
 
 SpeakText bundles [`uv`](https://github.com/astral-sh/uv) inside the .app. When you select a local AI model:
 
-1. A Python virtual environment per model is automatically created under `~/Library/Application Support/SpeakText/venvs/` (the `mlx-audio` models share one)
+1. A Python virtual environment per model is automatically created under `~/Library/Application Support/SpeakText/venvs/` (environments of engines that were removed from the app are deleted)
 2. The model's pip packages are installed into the venv via the bundled `uv`
 3. All inference runs inside this isolated venv — no system Python changes
 
@@ -68,24 +75,24 @@ No setup required. Uses Apple's `AVSpeechSynthesizer` with neural voices on the 
 
 ### Local AI Models (auto-installed)
 
+SpeakText offers only the models that are the best on Apple Silicon for speed or quality:
+
 | Model | Quality | Speed | Notes |
 |-------|---------|-------|-------|
-| **Kokoro 82M** — *default* | Excellent | Fastest | ONNX on the CPU. The best naturalness of the small models, and the fastest of them on Apple Silicon. |
+| **Kokoro 82M** — *default* | Excellent | Fastest | ONNX on the CPU. The best naturalness of the small models, the fastest of them on Apple Silicon, and exact word highlighting. |
+| **Pocket TTS** (Kyutai) | Very good | Fast | 100M parameters on the CPU. Starts speaking soonest; 20+ voices. |
 | **Supertonic 3** (Supertone) | Excellent | Fast | ONNX on the CPU, 10 voices, 31 languages. The quality slider sets 5–12 synthesis steps. |
-| **Qwen3-TTS** (MLX) | Excellent | Medium | Alibaba's multilingual model via `mlx-audio`. The quality slider picks 0.6B or 1.7B. Apple Silicon only. |
-| **VoxCPM2 2B** (OpenBMB, MLX) | Excellent | Medium | 48 kHz output; voices are text descriptions (voice design). 8-bit weights, about 3 GB. |
-| **Voxtral TTS 4B** (Mistral, MLX) | Best | Slow | 20 expressive preset voices, 9 languages. bf16 weights, needs 16 GB+ RAM. CC BY-NC weights. |
-| **Pocket TTS** (Kyutai) | Very good | Fast | 100M parameters, faster than real time on CPU, 20+ voices. |
+| **Qwen3-TTS** (MLX) | Excellent | Medium | Alibaba's multilingual model on the GPU via `mlx-audio`. The quality slider picks 0.6B or 1.7B. |
 | **KittenTTS 2** (MLX) | Excellent | Medium | 1.7B ternary model on the GPU via MLX. 115 voices, `[emotion]` and `<laugh>` tags. |
-| **Chatterbox Turbo** (Resemble AI) | Excellent | Medium | 350M Turbo by default, with `[laugh]`/`[cough]` tags; the original 500M model is a voice option. |
-| **VibeVoice Realtime 0.5B** (Microsoft) | Very good | Medium | Robust long-form English, real time on recent Apple Silicon. |
-| **Dia 1.6B** (Nari Labs) | Excellent | Slow | Two-speaker dialogue with nonverbal sounds. |
-| **Bark** (Suno) | Best | Slow | Most expressive — emotions, laughter, music. |
-| **F5-TTS** (MLX) | Excellent | Medium | Optimized for Apple Silicon via MLX. |
-| **OuteTTS 1.0** | Good | Medium | LLM-based TTS (1B, Q8_0 GGUF) on llama.cpp. |
-| **MeloTTS** | Good | Fast | Efficient multilingual TTS. |
 
 Model weights are downloaded from Hugging Face on first use, so the first run of each model is slow.
+
+### Streaming, caching and model loading
+
+- **Models stay loaded.** Each engine runs in a long-lived Python worker (`speaktext_tts.py --serve`), so only the first request pays the model's load time. Only one model is kept in memory at a time, and an idle worker exits after 10 minutes.
+- **Playback starts after the first sentence.** Text is split into sentences that are generated and played one after another, so long text starts speaking about as fast as short text.
+- **Repeats are instant.** Each sentence's audio is cached in `~/Library/Caches/SpeakText/audio/` (up to 1 GB, least recently used first), keyed by the engine, voice, settings and text.
+- **Pause and Stop** work at any point. Resume continues from the same spot, and Stop cancels generation.
 
 **Why Kokoro is the default:** on M-series Macs it gives the best quality for the speed. In an [Apple M4 benchmark](https://5uck1ess.github.io/tts-bench/mac-default/speed.html), Kokoro on the CPU ran at 10.0× real time, against 7.8× for Pocket TTS and 4.8× for Supertonic 3. It also has the highest predicted naturalness of the three (UTMOS ≈4.45, per the [small CPU TTS benchmark](https://erogol.com/small_tts_bench/)). An M2 is slower than an M4 but should rank them the same way. Two caveats: Pocket TTS starts speaking much sooner (44 ms vs 749 ms to first audio), and on x86 CPUs Supertonic is the faster one ([benchmark](https://raw.githubusercontent.com/gauravvij/kokoro-tts-vs-supertonic-3-tts/main/results/benchmark_report.md)). SpeakText never runs Supertonic below 5 steps, because at 2 steps quality collapses (UTMOS 1.53).
 
