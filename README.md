@@ -14,9 +14,17 @@ xattr -dr com.apple.quarantine /Applications/SpeakText.app
 
 1. Open the app — you get a simple text editor
 2. Paste or type your text
-3. Press **Enter** to speak (Shift+Enter for a newline)
+3. Press **Enter** to speak (Shift+Enter for a newline). The word being spoken is highlighted as it plays.
 4. Or press **Ctrl+Opt+S** from any app to speak selected text (configurable)
 5. Use the gear icon (⌘,) to choose your engine, voice, quality, and hotkey
+
+### Word highlighting
+
+How the highlight is timed depends on the engine:
+
+- **macOS system voices:** exact; macOS reports each word as it is spoken.
+- **Kokoro:** exact; the model reports phoneme durations, which are mapped back to words (numbers such as "2026" or "$42.50" become several spoken words).
+- **Other local models:** estimated from the text and the generated audio. Words are weighted by syllables, and sentence and comma breaks are anchored to real pauses in the audio so long passages don't drift. In tests against exact timings, the estimate was off by about 0.16 s on average.
 
 ## Building the .app Bundle
 

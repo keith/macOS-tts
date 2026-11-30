@@ -15,7 +15,10 @@ final class LocalModelRunner: NSObject {
 
     private(set) var state: RunnerState = .idle
     private(set) var progress: Double = 0
+    /// Range (in the spoken text) of the word currently being heard.
+    private(set) var currentWordRange: NSRange?
 
+    private var wordTimings: WordTimings?
     private var audioPlayer: AVAudioPlayer?
     private var currentProcess: Process?
     private var playbackTimer: Timer?
@@ -45,6 +48,7 @@ final class LocalModelRunner: NSObject {
                     text: text, model: model, speed: speed,
                     quality: quality, voice: voice
                 )
+                wordTimings = WordTimings.load(forAudioAt: outputPath)
                 try playAudio(at: outputPath)
             } catch {
                 if state != .idle { // not cancelled
@@ -61,6 +65,8 @@ final class LocalModelRunner: NSObject {
         audioPlayer = nil
         playbackTimer?.invalidate()
         playbackTimer = nil
+        wordTimings = nil
+        currentWordRange = nil
         state = .idle
         progress = 0
     }
@@ -145,6 +151,10 @@ final class LocalModelRunner: NSObject {
                 if player.duration > 0 {
                     self.progress = player.currentTime / player.duration
                 }
+                let word = self.wordTimings?.range(at: player.currentTime)
+                if word != self.currentWordRange {
+                    self.currentWordRange = word
+                }
             }
         }
     }
@@ -155,6 +165,7 @@ final class LocalModelRunner: NSObject {
 extension LocalModelRunner: @preconcurrency AVAudioPlayerDelegate {
     func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
         playbackTimer?.invalidate()
+        currentWordRange = nil
         state = .idle
         progress = flag ? 1 : 0
     }

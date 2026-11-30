@@ -15,6 +15,14 @@ final class SpeechEngine: NSObject {
     private(set) var state: State = .idle
     private(set) var progress: Double = 0
 
+    /// The text currently being spoken, and the range (UTF-16, within that text)
+    /// of the word being heard right now. Used to highlight it in the editor.
+    private(set) var spokenText: String?
+    private(set) var spokenRange: NSRange?
+
+    /// Mirrors the local runner's state while a local model is in use.
+    private var localSyncTask: Task<Void, Never>?
+
     // System voice backend
     private let synthesizer = AVSpeechSynthesizer()
     private var totalLength: Int = 0
@@ -35,6 +43,7 @@ final class SpeechEngine: NSObject {
 
     func speak(_ text: String, settings: TTSSettings) {
         stop()
+        spokenText = text
 
         if settings.selectedEngine.isLocalModel {
             speakLocal(text, settings: settings)
@@ -49,10 +58,14 @@ final class SpeechEngine: NSObject {
             synthesizer.stopSpeaking(at: .immediate)
         }
         // Stop local model
+        localSyncTask?.cancel()
+        localSyncTask = nil
         localRunner.stop()
 
         state = .idle
         progress = 0
+        spokenText = nil
+        spokenRange = nil
     }
 
     func togglePause() {
@@ -110,11 +123,17 @@ final class SpeechEngine: NSObject {
             voice: settings.localModelVoice
         )
 
-        // Observe local runner state changes
-        Task { @MainActor in
-            while state == .generating || state == .speaking {
-                syncLocalState()
-                try? await Task.sleep(for: .milliseconds(50))
+        // Mirror the local runner's state, including through pauses (the loop
+        // previously stopped at a pause, freezing progress after resuming).
+        localSyncTask = Task { @MainActor [weak self] in
+            while let self, !Task.isCancelled {
+                self.syncLocalState()
+                switch self.state {
+                case .generating, .speaking, .paused:
+                    try? await Task.sleep(for: .milliseconds(30))
+                default:
+                    return
+                }
             }
         }
     }
@@ -126,14 +145,19 @@ final class SpeechEngine: NSObject {
                 state = .idle
                 progress = localRunner.progress
             }
+            spokenRange = nil
         case .generating:
             state = .generating
             progress = 0
         case .playing:
             state = localRunner.isPaused ? .paused : .speaking
             progress = localRunner.progress
+            if spokenRange != localRunner.currentWordRange {
+                spokenRange = localRunner.currentWordRange
+            }
         case .error(let msg):
             state = .error(msg)
+            spokenRange = nil
         }
     }
 }
@@ -150,6 +174,8 @@ extension SpeechEngine: @preconcurrency AVSpeechSynthesizerDelegate {
         if totalLength > 0 {
             progress = Double(spokenLength) / Double(totalLength)
         }
+        // The system voice reports each word exactly as it starts speaking it.
+        spokenRange = characterRange
     }
 
     func speechSynthesizer(
@@ -158,6 +184,7 @@ extension SpeechEngine: @preconcurrency AVSpeechSynthesizerDelegate {
     ) {
         state = .idle
         progress = 1
+        spokenRange = nil
     }
 
     func speechSynthesizer(
@@ -166,5 +193,6 @@ extension SpeechEngine: @preconcurrency AVSpeechSynthesizerDelegate {
     ) {
         state = .idle
         progress = 0
+        spokenRange = nil
     }
 }

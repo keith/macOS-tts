@@ -187,8 +187,10 @@ final class PythonEnvironment {
     private static let modelFileURLs: [TTSEngineKind: [(url: String, filename: String)]] = [
         .kokoro: [
             (
-                url: "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.onnx",
-                filename: "kokoro-v1.0.onnx"
+                // The v1.1 release re-exports the model with phoneme durations
+                // (same voice weights), which gives exact word timings for highlighting.
+                url: "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.1/kokoro-v1.0.onnx",
+                filename: "kokoro-v1.0-timed.onnx"
             ),
             (
                 url: "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin",
@@ -240,7 +242,23 @@ final class PythonEnvironment {
             try FileManager.default.moveItem(at: tempURL, to: dest)
             appendLog("\(file.filename) downloaded successfully.")
         }
+
+        // Remove files that newer downloads replaced, once their replacement exists.
+        for (obsolete, replacement) in Self.replacedModelFiles {
+            let old = modelsDir.appendingPathComponent(obsolete)
+            let new = modelsDir.appendingPathComponent(replacement)
+            if FileManager.default.fileExists(atPath: old.path),
+               FileManager.default.fileExists(atPath: new.path) {
+                try? FileManager.default.removeItem(at: old)
+                appendLog("Removed \(obsolete) (replaced by \(replacement)).")
+            }
+        }
     }
+
+    /// Old model files and the files that replace them.
+    private static let replacedModelFiles: [(String, String)] = [
+        ("kokoro-v1.0.onnx", "kokoro-v1.0-timed.onnx"),
+    ]
 
     // MARK: - Process Runner
 
@@ -380,6 +398,228 @@ final class PythonEnvironment {
         audio = np.clip(np.asarray(samples, dtype=np.float32).reshape(-1), -1.0, 1.0)
         write_wav(output, int(sample_rate), (audio * 32767).astype(np.int16))
 
+    # ---- Word timings (for highlighting the word being spoken) ----------------
+    #
+    # Written next to the audio as <output>.words.json: a list of
+    # {"loc", "len", "start", "end"} with loc/len in UTF-16 units (NSRange) of the
+    # request text and start/end in seconds. Kokoro reports exact timings; for
+    # other engines they are estimated from the text and the audio's pauses.
+
+    _WT_CLOSERS = ")]}'" + chr(34) + "”’»"
+    _WT_PUNCT = set(".,!?;:—…()“”'" + chr(34))
+    _WT_PAUSE = {0: 0.0, 1: 1.0, 2: 2.0}  # in syllable units; tuned on real audio
+
+    def _wt_spans(text):
+        spans, i, n = [], 0, len(text)
+        while i < n:
+            if text[i].isspace():
+                i += 1
+                continue
+            j = i
+            while j < n and not text[j].isspace():
+                j += 1
+            spans.append((i, j))
+            i = j
+        return spans
+
+    def _wt_spoken_words(text):
+        # Tokens that are spoken: skip tags like [laugh], <sigh>, [S1] and bare punctuation.
+        out = []
+        for a, b in _wt_spans(text):
+            tok = text[a:b]
+            if (tok[:1] == "[" and tok[-1:] == "]") or (tok[:1] == "<" and tok[-1:] == ">"):
+                continue
+            if any(c.isalnum() for c in tok):
+                out.append((a, b))
+        return out
+
+    def _wt_syllables(tok):
+        w = "".join(c for c in tok.lower() if c.isalpha())
+        n, prev = 0, False
+        for c in w:
+            v = c in "aeiouy"
+            if v and not prev:
+                n += 1
+            prev = v
+        if w.endswith("e") and n > 1 and not w.endswith(("le", "ee")):
+            n -= 1
+        return max(1, n) if w else 0
+
+    def _wt_weight(tok):
+        return 0.5 + _wt_syllables(tok) + 1.2 * sum(c.isdigit() for c in tok)
+
+    def _wt_break(text, tok, end):
+        core = tok.rstrip(_WT_CLOSERS)
+        if chr(10) in text[end:end + 3] or core[-1:] in ".!?":
+            return 2
+        if core[-1:] in ",;:—–" or tok in ("-", "--"):
+            return 1
+        return 0
+
+    def _wt_load_mono(path):
+        import wave
+        import numpy as np
+        try:
+            with wave.open(path, "rb") as w:
+                sr, ch, sw = w.getframerate(), w.getnchannels(), w.getsampwidth()
+                raw = w.readframes(w.getnframes())
+            if sw == 2:
+                a = np.frombuffer(raw, "<i2").astype(np.float32) / 32768.0
+            elif sw == 4:
+                a = np.frombuffer(raw, "<i4").astype(np.float32) / 2147483648.0
+            elif sw == 1:
+                a = (np.frombuffer(raw, np.uint8).astype(np.float32) - 128.0) / 128.0
+            else:
+                return None, 0
+            if ch > 1:
+                a = a.reshape(-1, ch).mean(axis=1)
+            return a, sr
+        except Exception:
+            try:
+                import soundfile as sf
+                a, sr = sf.read(path, dtype="float32", always_2d=True)
+                return a.mean(axis=1), sr
+            except Exception:
+                return None, 0
+
+    def _wt_speech_and_pauses(audio, sr):
+        # Start/end of speech and the silent gaps inside it, from a 10 ms RMS envelope.
+        import numpy as np
+        hop = max(1, int(sr * 0.01))
+        n = len(audio) // hop
+        if n < 3:
+            return 0.0, len(audio) / sr, []
+        rms = np.sqrt((audio[: n * hop].reshape(n, hop).astype(np.float64) ** 2).mean(axis=1))
+        loud = np.percentile(rms, 95)
+        if loud <= 0:
+            return 0.0, len(audio) / sr, []
+        voiced = rms > loud * (10 ** (-35 / 20))
+        idx = np.nonzero(voiced)[0]
+        if len(idx) == 0:
+            return 0.0, len(audio) / sr, []
+        first, last = int(idx[0]), int(idx[-1]) + 1
+        pauses, run = [], None
+        for f in range(first, last):
+            if not voiced[f]:
+                if run is None:
+                    run = f
+            elif run is not None:
+                if f - run >= 8:
+                    pauses.append((run * 0.01, f * 0.01))
+                run = None
+        return first * 0.01, last * 0.01, pauses
+
+    def _wt_estimate(text, audio_path):
+        # Weight words by syllables, then anchor sentence/clause breaks to real
+        # pauses in the audio so the estimate does not drift on long text.
+        audio, sr = _wt_load_mono(audio_path)
+        if audio is None or not sr:
+            return []
+        start, end, pauses = _wt_speech_and_pauses(audio, sr)
+        words = []
+        for a, b in _wt_spoken_words(text):
+            tok = text[a:b]
+            words.append({"a": a, "b": b, "w": _wt_weight(tok), "brk": _wt_break(text, tok, b)})
+        if not words:
+            return []
+        words[-1]["brk"] = 0
+
+        def span(i, j):
+            return sum(w["w"] for w in words[i:j + 1]) + sum(_WT_PAUSE[w["brk"]] for w in words[i:j])
+
+        def place(i, j, t0, t1):
+            total = span(i, j)
+            r = (t1 - t0) / total if total > 0 else 0.0
+            t = t0
+            for k in range(i, j + 1):
+                words[k]["s"] = t
+                t += words[k]["w"] * r
+                words[k]["e"] = t
+                if k < j:
+                    t += _WT_PAUSE[words[k]["brk"]] * r
+
+        cur_i, cur_t, used = 0, start, 0
+        for k in range(len(words) - 1):
+            w = words[k]
+            if k < cur_i or not w["brk"]:
+                continue
+            remaining = span(cur_i, len(words) - 1)
+            rate = (end - cur_t) / remaining if remaining > 0 else 0.0
+            expected = cur_t + rate * span(cur_i, k)
+            seg = expected - cur_t
+            tol = max(0.3, 0.35 * seg) if w["brk"] == 2 else max(0.2, 0.25 * seg)
+            best = None
+            for p in range(used, len(pauses)):
+                ps, pe = pauses[p]
+                if ps <= cur_t + 0.05:
+                    continue
+                if ps > expected + tol:
+                    break
+                d = abs(ps - expected)
+                if d <= tol and (best is None or d < best[0]):
+                    best = (d, p)
+            if best is not None:
+                ps, pe = pauses[best[1]]
+                place(cur_i, k, cur_t, ps)
+                cur_i, cur_t, used = k + 1, pe, best[1] + 1
+        place(cur_i, len(words) - 1, cur_t, end)
+        return [(w["a"], w["b"], w["s"], w["e"]) for w in words]
+
+    def _wt_kokoro(text, tokenizer, timings, lang="en-us"):
+        # Kokoro reports a duration per phoneme. Group phonemes into spoken words
+        # (split at spaces), then map them back to the text's words. Numbers and
+        # symbols can expand to several spoken words ("2026" -> four), so those
+        # tokens are phonemized on their own to count them.
+        groups, cur = [], []
+        for t in timings:
+            if t.phoneme == " ":
+                if cur:
+                    groups.append((cur[0].start, cur[-1].end))
+                    cur = []
+            elif t.phoneme not in _WT_PUNCT:
+                cur.append(t)
+        if cur:
+            groups.append((cur[0].start, cur[-1].end))
+        # Every token counts, since Kokoro also reads emoji ("waving hand") and
+        # tags like [laugh]; tokens it doesn't speak (e.g. a dash) count 0.
+        words, counts = [], []
+        for a, b in _wt_spans(text):
+            core = text[a:b].strip(".,!?;:—…()“”'’" + chr(34))
+            if core and core.replace("'", "").replace("’", "").isalpha():
+                n = 1
+            else:
+                ph = tokenizer.phonemize(text[a:b], lang)
+                n = sum(1 for g in ph.split() if any(c not in _WT_PUNCT for c in g))
+            if n:
+                words.append((a, b))
+                counts.append(n)
+        if not groups or not words:
+            return []
+        n_groups, n_text = len(groups), sum(counts)
+        if n_groups != n_text:
+            _log(f"[timings] Kokoro word mapping approximate ({n_groups} spoken vs {n_text} expected)")
+        out, gi = [], 0
+        for (a, b), n in zip(words, counts):
+            if n_groups == n_text:
+                lo, hi = gi, gi + n
+            else:
+                lo = round(gi * n_groups / n_text)
+                hi = max(lo + 1, round((gi + n) * n_groups / n_text))
+            gi += n
+            lo, hi = min(lo, n_groups - 1), min(hi, n_groups)
+            out.append((a, b, groups[lo][0], groups[hi - 1][1]))
+        return out
+
+    def _wt_write(text, output, spans):
+        def u16(i):
+            return len(text[:i].encode("utf-16-le")) // 2
+        data = [
+            {"loc": u16(a), "len": u16(b) - u16(a), "start": round(s, 3), "end": round(e, 3)}
+            for (a, b, s, e) in spans
+        ]
+        with open(output + ".words.json", "w") as f:
+            json.dump(data, f)
+
     def check_available(model_name=None):
         models = {
             "supertonic": "supertonic",
@@ -419,12 +659,15 @@ final class PythonEnvironment {
         from kokoro_onnx import Kokoro
         import soundfile as sf
         import numpy as np
-        model_path = os.path.join(models_dir, "kokoro-v1.0.onnx") if models_dir else "kokoro-v1.0.onnx"
+        # The "-timed" export (kokoro-onnx model-files-v1.1) reports phoneme
+        # durations, which give exact word timings for highlighting.
+        model_path = os.path.join(models_dir, "kokoro-v1.0-timed.onnx") if models_dir else "kokoro-v1.0-timed.onnx"
         voices_path = os.path.join(models_dir, "voices-v1.0.bin") if models_dir else "voices-v1.0.bin"
         kokoro = Kokoro(model_path, voices_path)
         voice_name = voice if voice != "default" else "af_bella"
-        samples, sample_rate = kokoro.create(text, voice=voice_name, speed=speed)
+        samples, sample_rate, timings = kokoro.create_timed(text, voice=voice_name, speed=speed)
         sf.write(output, samples, sample_rate)
+        return _wt_kokoro(text, kokoro.tokenizer, timings) if timings else None
 
     def generate_dia(text, output, speed, voice, models_dir="", **_):
         from dia.model import Dia
@@ -776,7 +1019,14 @@ final class PythonEnvironment {
             print(f"ERROR: Unknown model '{model}'. Available: {list(GENERATORS.keys())}")
             sys.exit(1)
         try:
-            GENERATORS[model](text, output, speed, voice, models_dir=models_dir, quality=quality)
+            exact = GENERATORS[model](text, output, speed, voice, models_dir=models_dir, quality=quality)
+            # Highlighting is best-effort: never fail the speech because of it.
+            try:
+                spans = exact if exact else _wt_estimate(text, output)
+                _wt_write(text, output, spans)
+                _log(f"[timings] {len(spans)} words ({'exact' if exact else 'estimated'})")
+            except Exception as e:
+                _log(f"[timings] skipped: {e}")
             print(output)
         except ImportError as e:
             traceback.print_exc(file=sys.stderr)

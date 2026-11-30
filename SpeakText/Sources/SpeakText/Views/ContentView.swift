@@ -10,16 +10,14 @@ struct ContentView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // Main text editor area
-            TextEditor(text: $text)
-                .font(.system(size: 15))
-                .scrollContentBackground(.visible)
-                .padding(4)
-                .onKeyPress(.return, phases: .down) { press in
-                    guard press.modifiers.isEmpty else { return .ignored }
-                    speakText()
-                    return .handled
-                }
+            // Main text editor area; highlights the word being spoken.
+            // Return speaks, Shift+Return inserts a newline.
+            HighlightingTextEditor(
+                text: $text,
+                highlight: Self.highlightRange(in: text, engine: engine),
+                onSubmit: speakText
+            )
+            .padding(4)
 
             // Log panel (collapsible)
             if showLog {
@@ -212,6 +210,24 @@ struct ContentView: View {
         }
         .buttonStyle(.borderless)
         .help("Stop")
+    }
+
+    // MARK: - Highlighting
+
+    /// Where in the editor's text the word being spoken is, if the spoken text
+    /// came from the editor (and hasn't been edited since). Text spoken from
+    /// another app via the global hotkey isn't in the editor, so it isn't shown.
+    static func highlightRange(in editorText: String, engine: SpeechEngine) -> NSRange? {
+        guard let spoken = engine.spokenText,
+              let word = engine.spokenRange,
+              word.location != NSNotFound
+        else { return nil }
+        // The editor text is trimmed before speaking, so find where it starts.
+        let base = (editorText as NSString).range(of: spoken)
+        guard base.location != NSNotFound,
+              NSMaxRange(word) <= base.length
+        else { return nil }
+        return NSRange(location: base.location + word.location, length: word.length)
     }
 
     // MARK: - Actions

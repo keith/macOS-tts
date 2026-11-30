@@ -33,8 +33,80 @@ enum SelfTest {
         window.displayIfNeeded()
         report("settings sheet rendered")
 
+        checkWordTimings()
+        checkHighlighting()
+
         report("passed")
         exit(0)
+    }
+
+    /// The timings file written by the Python script parses, and times map to words.
+    private static func checkWordTimings() {
+        let audio = FileManager.default.temporaryDirectory
+            .appendingPathComponent("speaktext-selftest-\(UUID().uuidString).wav").path
+        let json = #"[{"loc":0,"len":5,"start":0.1,"end":0.4},{"loc":6,"len":5,"start":0.5,"end":0.9}]"#
+        try? json.write(toFile: audio + ".words.json", atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(atPath: audio + ".words.json") }
+
+        guard let timings = WordTimings.load(forAudioAt: audio) else {
+            fail("word timings file did not load")
+        }
+        expect(timings.range(at: 0.0) == nil, "no word before speech starts")
+        expect(timings.range(at: 0.2) == NSRange(location: 0, length: 5), "first word at 0.2s")
+        expect(timings.range(at: 0.45) == NSRange(location: 0, length: 5), "first word held through the pause")
+        expect(timings.range(at: 0.6) == NSRange(location: 6, length: 5), "second word at 0.6s")
+        report("word timings OK")
+    }
+
+    /// The editor paints the highlight on exactly the requested range.
+    private static func checkHighlighting() {
+        let editor = HighlightingTextEditor(
+            text: .constant("Hello world, again"),
+            highlight: NSRange(location: 6, length: 5),
+            onSubmit: {}
+        )
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 400, height: 200),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: false
+        )
+        window.contentView = NSHostingView(rootView: editor)
+        window.layoutIfNeeded()
+        window.displayIfNeeded()
+
+        guard let textView = findTextView(in: window.contentView),
+              let layoutManager = textView.layoutManager
+        else { fail("highlighting editor has no text view") }
+
+        func highlighted(_ index: Int) -> Bool {
+            layoutManager.temporaryAttribute(
+                .backgroundColor, atCharacterIndex: index, effectiveRange: nil
+            ) != nil
+        }
+        expect(textView.string == "Hello world, again", "editor shows the text")
+        expect(!highlighted(0) && !highlighted(5), "text before the word is not highlighted")
+        expect(highlighted(6) && highlighted(10), "the word is highlighted")
+        expect(!highlighted(11), "text after the word is not highlighted")
+        report("editor highlighting OK")
+    }
+
+    private static func findTextView(in view: NSView?) -> NSTextView? {
+        guard let view else { return nil }
+        if let textView = view as? NSTextView { return textView }
+        for subview in view.subviews {
+            if let found = findTextView(in: subview) { return found }
+        }
+        return nil
+    }
+
+    private static func expect(_ condition: Bool, _ what: String) {
+        if !condition { fail(what) }
+    }
+
+    private static func fail(_ what: String) -> Never {
+        report("FAILED: \(what)")
+        exit(1)
     }
 
     private static func report(_ message: String) {
