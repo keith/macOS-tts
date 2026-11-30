@@ -62,11 +62,40 @@ jobs:
           lipo -archs "$APP/Contents/MacOS/SpeakText"
           codesign --verify --deep --strict --verbose=2 "$APP"
 
-      - name: Zip app
-        run: ditto -c -k --sequesterRsrc --keepParent build/SpeakText.app build/SpeakText.zip
+      - name: Package downloads (zip + dmg)
+        run: |
+          mkdir -p dist
+          ditto -c -k --sequesterRsrc --keepParent build/SpeakText.app dist/SpeakText.zip
+
+          # Drag-to-install disk image: the app plus a link to /Applications.
+          STAGE="$(mktemp -d)"
+          ditto build/SpeakText.app "$STAGE/SpeakText.app"
+          ln -s /Applications "$STAGE/Applications"
+          hdiutil create -volname SpeakText -srcfolder "$STAGE" -fs HFS+ -format UDZO -ov dist/SpeakText.dmg
+          rm -rf "$STAGE"
+          ls -lh dist
+
+      - name: Verify downloads
+        run: |
+          # The zip must unpack to a runnable, validly signed app.
+          UNZIP="$(mktemp -d)"
+          ditto -x -k dist/SpeakText.zip "$UNZIP"
+          test -x "$UNZIP/SpeakText.app/Contents/MacOS/SpeakText"
+          codesign --verify --deep --strict "$UNZIP/SpeakText.app"
+
+          # The dmg must mount and contain the same app plus the Applications link.
+          MNT="$(mktemp -d)"
+          hdiutil attach dist/SpeakText.dmg -readonly -nobrowse -mountpoint "$MNT"
+          trap 'hdiutil detach "$MNT" -force >/dev/null 2>&1 || true' EXIT
+          test -x "$MNT/SpeakText.app/Contents/MacOS/SpeakText"
+          test -L "$MNT/Applications"
+          codesign --verify --deep --strict "$MNT/SpeakText.app"
+          echo "zip and dmg both contain a valid SpeakText.app"
 
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ inputs.artifact-name }}
-          path: SpeakText/build/SpeakText.zip
+          path: |
+            SpeakText/dist/SpeakText.zip
+            SpeakText/dist/SpeakText.dmg
           if-no-files-found: error

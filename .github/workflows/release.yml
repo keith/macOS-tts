@@ -1,6 +1,9 @@
-# Push a tag like v1.2.0 to build the app and publish a GitHub release with
-# SpeakText-1.2.0.zip attached. Tags with a hyphen (v1.2.0-beta.1) are marked
-# as pre-releases.
+# Push a tag like v1.2.0 to build the app and publish a GitHub release whose
+# downloads are SpeakText.dmg and SpeakText.zip. Tags with a hyphen
+# (v1.2.0-beta.1) are published as pre-releases.
+#
+# The release is created as a draft, its downloads are verified, and only then
+# is it published (see .github/scripts/publish-release.sh).
 name: Release
 
 on:
@@ -44,36 +47,18 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+
       - uses: actions/download-artifact@v8
         with:
           name: SpeakText-release
+          path: dist
 
-      - name: Create release
+      - name: Publish release with downloads
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ needs.version.outputs.version }}
-        run: |
-          ASSET="SpeakText-${VERSION}.zip"
-          mv SpeakText.zip "$ASSET"
-          shasum -a 256 "$ASSET" | tee "$ASSET.sha256"
-
-          cat > notes.md <<'EOF'
-          ### Install
-
-          1. Download `SpeakText-*.zip` below and unzip it.
-          2. Move `SpeakText.app` to `/Applications`.
-          3. The app is ad-hoc signed, not notarized, so macOS quarantines it. Clear that once with:
-             `xattr -dr com.apple.quarantine /Applications/SpeakText.app`
-
-          Requires macOS 14+ on Apple Silicon.
-          EOF
-
-          PRERELEASE=""
-          if [[ "$VERSION" == *-* ]]; then PRERELEASE="--prerelease"; fi
-
-          gh release create "$GITHUB_REF_NAME" "$ASSET" "$ASSET.sha256" \
-            --repo "$GITHUB_REPOSITORY" \
-            --title "SpeakText $VERSION" \
-            --notes-file notes.md \
-            --generate-notes \
-            $PRERELEASE
+        run: >-
+          bash .github/scripts/publish-release.sh publish
+          "$GITHUB_REF_NAME" "${{ needs.version.outputs.version }}" dist

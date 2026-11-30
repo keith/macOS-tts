@@ -1,0 +1,56 @@
+# End-to-end test of the release pipeline without publishing anything.
+# Builds exactly as release.yml does, then runs publish-release.sh in dry-run
+# mode: it creates a draft release with SpeakText.dmg/.zip, downloads and
+# verifies them, and deletes the draft. No tag is created.
+#
+# Runs whenever the release pipeline changes, and on demand.
+name: Release dry run
+
+on:
+  push:
+    branches: ["**"]
+    paths:
+      - .github/workflows/release.yml
+      - .github/workflows/release-dry-run.yml
+      - .github/workflows/build.yml
+      - .github/scripts/**
+      - SpeakText/bundle.sh
+      - SpeakText/Info.plist
+  workflow_dispatch:
+
+concurrency:
+  group: release-dry-run-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    uses: ./.github/workflows/build.yml
+    with:
+      version: 0.0.0-dryrun.${{ github.run_number }}
+      artifact-name: SpeakText-dry-run
+
+  publish:
+    name: Draft, verify and delete release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: SpeakText-dry-run
+          path: dist
+
+      - name: Dry-run release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          bash .github/scripts/publish-release.sh dry-run
+          "dry-run-${{ github.run_id }}" "0.0.0-dryrun.${{ github.run_number }}" dist

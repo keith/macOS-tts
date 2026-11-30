@@ -2,6 +2,14 @@
 
 A macOS app that converts text to speech using on-device AI models on Apple Silicon. Paste text and press Enter, or use a global hotkey to speak selected text from any app.
 
+## Download
+
+Grab **SpeakText.dmg** from the [latest release](https://github.com/keith/macOS-tts/releases/latest) ([direct link](https://github.com/keith/macOS-tts/releases/latest/download/SpeakText.dmg)), open it and drag SpeakText into Applications. A `SpeakText.zip` of the same app is attached too. The app isn't notarized, so clear the quarantine flag once after installing:
+
+```bash
+xattr -dr com.apple.quarantine /Applications/SpeakText.app
+```
+
 ## Usage
 
 1. Open the app — you get a simple text editor
@@ -75,14 +83,15 @@ Model weights are downloaded from Hugging Face on first use, so the first run of
 
 ## CI and Releases
 
-- **CI** (`.github/workflows/ci.yml`) builds and bundles the app on every push and pull request, on a macOS 15 Apple Silicon runner. The zipped `.app` is attached to each run as an artifact.
-- **Release** (`.github/workflows/release.yml`): push a version tag to publish a GitHub release with `SpeakText-<version>.zip`:
+- **CI** (`.github/workflows/ci.yml`) builds and bundles the app on every push and pull request, on a macOS 15 Apple Silicon runner. It checks that the `.dmg` mounts and that both the `.dmg` and `.zip` contain a validly signed app, then attaches them to the run as an artifact.
+- **Release** (`.github/workflows/release.yml`): push a version tag to publish a GitHub release whose downloads are `SpeakText.dmg`, `SpeakText.zip` and `SHA256SUMS`:
   ```bash
   git tag v1.1.0 && git push origin v1.1.0
   ```
-  The tag's version is stamped into `Info.plist`. Tags with a suffix (e.g. `v1.1.0-beta.1`) are marked as pre-releases.
+  The tag's version is stamped into `Info.plist`. Tags with a suffix (e.g. `v1.1.0-beta.1`) are published as pre-releases. The release is created as a draft first, and its downloads are fetched back and checksum-verified before it is published. If verification fails, nothing goes public and the draft is left for inspection.
+- **Release dry run** (`.github/workflows/release-dry-run.yml`) runs the whole release pipeline whenever it changes. It drafts a release, verifies the downloads and deletes the draft, without creating a tag.
 
-Both workflows share `.github/workflows/build.yml`, so CI always tests the exact build that gets released. Builds are arm64 only and ad-hoc signed (not notarized). After downloading a release, clear the quarantine flag with `xattr -dr com.apple.quarantine /Applications/SpeakText.app`.
+All three share `.github/workflows/build.yml` (and the release ones share `.github/scripts/publish-release.sh`), so what CI tests is what gets released. Builds are arm64 only and ad-hoc signed (not notarized).
 
 ## Global Hotkey
 
