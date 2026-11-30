@@ -108,8 +108,9 @@ jobs:
 
           for APP in "$UNZIP/SpeakText.app" "$MNT/SpeakText.app"; do
             echo "== $APP"
-            # The timeout guards against a hang; a crash or failure exits non-zero.
-            timeout 120 "$APP/Contents/MacOS/SpeakText" --self-test
+            # A crash or failure exits non-zero. macOS has no `timeout`, so use
+            # perl's alarm to kill the test after 120s if it hangs.
+            perl -e 'alarm shift; exec @ARGV' 120 "$APP/Contents/MacOS/SpeakText" --self-test
           done
 
       - uses: actions/upload-artifact@v7
