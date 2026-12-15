@@ -125,7 +125,7 @@ final class SpeechEngine: NSObject {
             model: settings.selectedEngine,
             speed: settings.localModelSpeed,
             quality: settings.qualitySlider,
-            voice: settings.localModelVoice
+            voice: settings.voice(for: settings.selectedEngine)
         )
 
         // Mirror the local runner's state, including through pauses (the loop

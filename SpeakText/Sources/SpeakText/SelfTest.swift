@@ -47,6 +47,7 @@ enum SelfTest {
         mainWindow.displayIfNeeded()
         report("main window rendered")
 
+        checkVoiceDefaults()
         checkWordTimings()
         checkHighlighting()
         checkCancelTerminatesProcess()
@@ -54,6 +55,17 @@ enum SelfTest {
 
         report("passed")
         exit(0)
+    }
+
+    /// Every local engine offers its recommended voice, first in the list.
+    private static func checkVoiceDefaults() {
+        for engine in TTSEngineKind.allCases where engine.isLocalModel {
+            let ids = engine.availableVoices.map(\.id)
+            expect(ids.first == engine.recommendedVoice,
+                   "\(engine.rawValue): recommended voice \(engine.recommendedVoice) is listed first (got \(ids.first ?? "none"))")
+            expect(Set(ids).count == ids.count, "\(engine.rawValue): no duplicate voices")
+        }
+        report("voice defaults OK")
     }
 
     /// The timings file written by the Python script parses, and times map to words.

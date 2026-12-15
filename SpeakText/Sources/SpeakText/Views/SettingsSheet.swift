@@ -218,28 +218,25 @@ struct SettingsSheet: View {
 
     @ViewBuilder
     private var localModelInfoSection: some View {
-        let voices = settings.selectedEngine.availableVoices
+        let engine = settings.selectedEngine
         VStack(alignment: .leading, spacing: 8) {
             Text("Model Voice")
                 .font(.headline)
 
-            if voices.isEmpty {
-                TextField("Voice variant", text: Bindable(settings).localModelVoice)
-                    .textFieldStyle(.roundedBorder)
-
-                Text("Voice variant name passed to the model. Use \"default\" for the model's default voice.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            } else {
-                Picker("Voice", selection: Bindable(settings).localModelVoice) {
-                    Text("Default").tag("default")
-                    Divider()
-                    ForEach(voices, id: \.id) { voice in
-                        Text(voice.label).tag(voice.id)
-                    }
+            Picker("Voice", selection: Binding(
+                get: { settings.voice(for: engine) },
+                set: { settings.setVoice($0, for: engine) }
+            )) {
+                ForEach(engine.availableVoices, id: \.id) { voice in
+                    Text(voice.id == engine.recommendedVoice ? "\(voice.label) ★ Recommended" : voice.label)
+                        .tag(voice.id)
                 }
             }
+
+            Text("Voices are listed best-sounding first. Each engine remembers its own voice.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 

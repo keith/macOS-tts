@@ -311,7 +311,7 @@ def generate_kokoro(text, output, speed, voice, models_dir="", **_):
     model_path = os.path.join(models_dir, "kokoro-v1.0-timed.onnx")
     voices_path = os.path.join(models_dir, "voices-v1.0.bin")
     kokoro = _cached_model("kokoro", model_path, lambda: Kokoro(model_path, voices_path))
-    voice_name = _pick_voice(voice, kokoro.get_voices(), "af_bella")
+    voice_name = _pick_voice(voice, kokoro.get_voices(), "af_heart")
     speed = min(max(float(speed), 0.5), 2.0)
     samples, sample_rate, timings = kokoro.create_timed(text, voice=voice_name, speed=speed)
     sf.write(output, samples, sample_rate)

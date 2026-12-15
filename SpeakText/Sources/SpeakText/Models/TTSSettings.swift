@@ -90,9 +90,24 @@ final class TTSSettings {
         Float(1.3 - 0.5 * qualitySlider)
     }
 
-    /// Voice variant for local models.
-    var localModelVoice: String {
-        didSet { UserDefaults.standard.set(localModelVoice, forKey: "localModelVoice") }
+    /// The voice picked for each local engine (TTSEngineKind.rawValue → voice id).
+    /// Engines without a pick use their recommended voice.
+    private var localModelVoices: [String: String] {
+        didSet { UserDefaults.standard.set(localModelVoices, forKey: "localModelVoices") }
+    }
+
+    /// The voice `engine` speaks with: the user's pick for that engine if it is
+    /// still offered, otherwise the engine's recommended (best-sounding) voice.
+    func voice(for engine: TTSEngineKind) -> String {
+        if let picked = localModelVoices[engine.rawValue],
+           engine.availableVoices.contains(where: { $0.id == picked }) {
+            return picked
+        }
+        return engine.recommendedVoice
+    }
+
+    func setVoice(_ voice: String, for engine: TTSEngineKind) {
+        localModelVoices[engine.rawValue] = voice
     }
 
     var qualityPreset: QualityPreset {
@@ -117,7 +132,10 @@ final class TTSSettings {
     /// Display name for the currently active engine/voice.
     var activeVoiceName: String {
         if selectedEngine.isLocalModel {
-            return selectedEngine.displayName
+            let id = voice(for: selectedEngine)
+            let label = selectedEngine.availableVoices.first { $0.id == id }?.label ?? id
+            let name = label.components(separatedBy: " (").first ?? label
+            return "\(selectedEngine.displayName) · \(name)"
         }
         if let model = availableVoices.first(where: { $0.id == selectedVoiceID }) {
             return model.shortName
@@ -134,14 +152,29 @@ final class TTSSettings {
         let storedQuality = UserDefaults.standard.double(forKey: "qualitySlider")
         self.qualitySlider = storedQuality == 0 ? 0.5 : storedQuality
         self.selectedVoiceID = UserDefaults.standard.string(forKey: "selectedVoiceID") ?? ""
-        self.localModelVoice = UserDefaults.standard.string(forKey: "localModelVoice") ?? "default"
 
+        let engine: TTSEngineKind
         if let engineRaw = UserDefaults.standard.string(forKey: "selectedEngine"),
-           let engine = TTSEngineKind(rawValue: engineRaw) {
-            self.selectedEngine = engine
+           let stored = TTSEngineKind(rawValue: engineRaw) {
+            engine = stored
         } else {
-            self.selectedEngine = TTSEngineKind.recommendedDefault
+            engine = TTSEngineKind.recommendedDefault
         }
+        self.selectedEngine = engine
+
+        // Older versions kept one voice for all engines ("default" unless the
+        // user picked one). Keep a real pick for the engine it was made for;
+        // "default" now means the engine's recommended voice.
+        var voices = UserDefaults.standard.dictionary(forKey: "localModelVoices") as? [String: String] ?? [:]
+        if let legacy = UserDefaults.standard.string(forKey: "localModelVoice") {
+            if legacy != "default", voices[engine.rawValue] == nil,
+               engine.availableVoices.contains(where: { $0.id == legacy }) {
+                voices[engine.rawValue] = legacy
+            }
+            UserDefaults.standard.removeObject(forKey: "localModelVoice")
+        }
+        self.localModelVoices = voices
+        UserDefaults.standard.set(voices, forKey: "localModelVoices")
 
         scanVoices()
     }

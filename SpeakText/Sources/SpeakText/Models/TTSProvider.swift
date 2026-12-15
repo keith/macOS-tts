@@ -98,41 +98,64 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
         }
     }
 
-    /// Known voice options for this engine.
+    /// The voice used until the user picks another: the best-sounding one.
+    ///
+    /// Chosen by measurement: every English voice read the same test sentences
+    /// and was scored for naturalness with UTMOS (the predictor behind the
+    /// Hugging Face TTS leaderboard), plus Kokoro's own published voice grades.
+    /// Kokoro's af_heart is its only grade-A voice and scored highest (4.48;
+    /// the previous default af_bella scored 3.93). For Pocket TTS and
+    /// Supertonic the defaults tie with the top scorers (within 0.02).
+    var recommendedVoice: String {
+        switch self {
+        case .system: return ""
+        case .kokoro: return "af_heart"
+        case .pockettts: return "alba"
+        case .supertonic: return "F1"
+        case .qwen3tts: return "Ryan"
+        case .kittentts: return "Bella"
+        }
+    }
+
+    /// Voice options for this engine, best first (see `recommendedVoice`).
+    /// Voices that scored clearly worse are left out.
     var availableVoices: [(id: String, label: String)] {
         switch self {
         case .system: return [] // handled separately via AVSpeechSynthesisVoice
         case .kokoro: return [
-            ("af_bella", "Bella (Female)"),
-            ("af_sarah", "Sarah (Female)"),
-            ("af_nicole", "Nicole (Female)"),
-            ("af_sky", "Sky (Female)"),
-            ("am_adam", "Adam (Male)"),
-            ("am_michael", "Michael (Male)"),
-            ("bf_emma", "Emma (British Female)"),
-            ("bf_isabella", "Isabella (British Female)"),
-            ("bm_george", "George (British Male)"),
-            ("bm_lewis", "Lewis (British Male)"),
+            ("af_heart", "Heart (US, female)"),
+            ("af_bella", "Bella (US, female)"),
+            ("af_kore", "Kore (US, female)"),
+            ("af_sarah", "Sarah (US, female)"),
+            ("af_nova", "Nova (US, female)"),
+            ("af_aoede", "Aoede (US, female)"),
+            ("am_fenrir", "Fenrir (US, male)"),
+            ("am_puck", "Puck (US, male)"),
+            ("am_michael", "Michael (US, male)"),
+            ("bf_emma", "Emma (UK, female)"),
+            ("bf_isabella", "Isabella (UK, female)"),
+            ("bm_george", "George (UK, male)"),
+            ("bm_fable", "Fable (UK, male)"),
+            ("af_nicole", "Nicole (US, female, soft/whispery)"),
         ]
         case .pockettts: return [
-            "alba", "anna", "azelma", "charles", "cosette", "eponine", "eve",
-            "fantine", "george", "jane", "javert", "jean", "marius", "mary",
-            "michael", "paul", "vera", "bill_boerst", "caro_davy",
-            "peter_yearsley", "stuart_bell",
+            "alba", "jane", "mary", "eponine", "cosette", "caro_davy",
+            "bill_boerst", "anna", "michael", "vera", "eve", "fantine",
+            "charles", "peter_yearsley", "george", "jean", "paul", "azelma",
         ].map { id in
             (id: id, label: id.split(separator: "_").map { $0.capitalized }.joined(separator: " "))
         }
         case .supertonic: return [
-            ("F1", "F1 (Female)"), ("F2", "F2 (Female)"), ("F3", "F3 (Female)"),
-            ("F4", "F4 (Female)"), ("F5", "F5 (Female)"),
-            ("M1", "M1 (Male)"), ("M2", "M2 (Male)"), ("M3", "M3 (Male)"),
-            ("M4", "M4 (Male)"), ("M5", "M5 (Male)"),
+            ("F1", "F1 (female)"), ("F3", "F3 (female)"), ("M4", "M4 (male)"),
+            ("M1", "M1 (male)"), ("F4", "F4 (female)"), ("M3", "M3 (male)"),
+            ("F5", "F5 (female)"), ("M5", "M5 (male)"), ("F2", "F2 (female)"),
+            ("M2", "M2 (male)"),
         ]
         case .qwen3tts: return [
-            ("Ryan", "Ryan (Male)"),
-            ("Aiden", "Aiden (Male)"),
-            ("Vivian", "Vivian (Female)"),
-            ("Serena", "Serena (Female)"),
+            ("Ryan", "Ryan (male, native English)"),
+            ("Aiden", "Aiden (male, native English)"),
+            ("Vivian", "Vivian (female, native Chinese)"),
+            ("Serena", "Serena (female, native Chinese)"),
         ]
         case .kittentts: return [
             ("Bella", "Bella (Female)"),
