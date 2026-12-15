@@ -105,7 +105,7 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
     /// Hugging Face TTS leaderboard), plus Kokoro's own published voice grades.
     /// Kokoro's af_heart is its only grade-A voice and scored highest (4.48;
     /// the previous default af_bella scored 3.93). For Pocket TTS and
-    /// Supertonic the defaults tie with the top scorers (within 0.02).
+    /// Supertonic and KittenTTS the defaults tie with the top scorers (within 0.02).
     var recommendedVoice: String {
         switch self {
         case .system: return ""
@@ -157,21 +157,39 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
             ("Vivian", "Vivian (female, native Chinese)"),
             ("Serena", "Serena (female, native Chinese)"),
         ]
+        // All 38 English voices were scored; these 30 scored 4.43 or higher
+        // (Bella 4.56, top Dante 4.57). Character notes are KittenTTS's own.
         case .kittentts: return [
-            ("Bella", "Bella (Female)"),
-            ("Jasper", "Jasper (Male)"),
-            ("Luna", "Luna (Female)"),
-            ("Bruno", "Bruno (Male)"),
-            ("Rosie", "Rosie (Female)"),
-            ("Hugo", "Hugo (Male)"),
-            ("Kiki", "Kiki (Female)"),
-            ("Leo", "Leo (Male)"),
-            ("Maeve", "Maeve (Warm storyteller, Female)"),
-            ("Victoria", "Victoria (Regal narrator, Female)"),
-            ("Marcus", "Marcus (Smooth radio DJ, Male)"),
-            ("Herbert", "Herbert (Elderly professor, Male)"),
-            ("Grace", "Grace (Soothing, Female)"),
-            ("Miles", "Miles (Gentle librarian, Male)"),
+            ("Bella", "Bella (female)"),
+            ("Dante", "Dante (male, playful, smooth)"),
+            ("Luna", "Luna (female)"),
+            ("Frank", "Frank (male, gravelly veteran)"),
+            ("Elliot", "Elliot (male, young, somber)"),
+            ("Hugo", "Hugo (male)"),
+            ("Serena", "Serena (female, gentle)"),
+            ("Rosie", "Rosie (female)"),
+            ("Raven", "Raven (female, young, intense)"),
+            ("Bruno", "Bruno (male)"),
+            ("Martha", "Martha (female, radio journalist)"),
+            ("Otis", "Otis (male, deep, rumbling)"),
+            ("Jasper", "Jasper (male)"),
+            ("Marcus", "Marcus (male, smooth radio DJ)"),
+            ("Reginald", "Reginald (male, elderly diplomat)"),
+            ("Claire", "Claire (female, playful professional)"),
+            ("Iris", "Iris (female, hushed)"),
+            ("Vincent", "Vincent (male, hushed)"),
+            ("Eleanor", "Eleanor (female, somber historian)"),
+            ("Julian", "Julian (male, soft, dreamy)"),
+            ("Victor", "Victor (male, older, intense)"),
+            ("Victoria", "Victoria (female, regal narrator)"),
+            ("Diana", "Diana (female, stern officer)"),
+            ("Grace", "Grace (female, soothing)"),
+            ("Maeve", "Maeve (female, warm storyteller)"),
+            ("Walter", "Walter (male, warm grandfather)"),
+            ("Miles", "Miles (male, gentle librarian)"),
+            ("Herbert", "Herbert (male, elderly professor)"),
+            ("Leo", "Leo (male)"),
+            ("Sable", "Sable (female, hushed conspirator)"),
         ]
         }
     }
