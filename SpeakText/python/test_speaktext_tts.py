@@ -151,6 +151,32 @@ class WorkerTests(unittest.TestCase):
             [c["path"] for c in self.of("first", "chunk")],
         )
 
+    LONG = (
+        "The first sentence sets the scene for everyone. "
+        "A second sentence adds a little more detail here. "
+        "The third sentence is the one that will be edited later. "
+        "Then a fourth sentence keeps the story moving along. "
+        "Finally the fifth sentence brings it all to a close."
+    )
+
+    def cached_flags(self, rid):
+        return [c["cached"] for c in self.of(rid, "chunk")]
+
+    def test_editing_one_word_regenerates_only_its_sentence(self):
+        self.speak("orig", self.LONG)
+        self.wait_for(lambda e: e.get("id") == "orig" and e["type"] == "done")
+        edited = self.LONG.replace("will be edited", "has been edited")
+        self.speak("edited", edited)
+        self.wait_for(lambda e: e.get("id") == "edited" and e["type"] == "done")
+        self.assertEqual(self.cached_flags("edited"), [True, True, False, True, True])
+
+    def test_appending_keeps_every_earlier_sentence_cached(self):
+        self.speak("orig", self.LONG)
+        self.wait_for(lambda e: e.get("id") == "orig" and e["type"] == "done")
+        self.speak("longer", self.LONG + " An extra sentence is appended at the end.")
+        self.wait_for(lambda e: e.get("id") == "longer" and e["type"] == "done")
+        self.assertEqual(self.cached_flags("longer"), [True, True, True, True, True, False])
+
     def test_cancel_stops_after_current_chunk(self):
         text = " ".join(f"This is slow sentence number {i} of ten." for i in range(10))
         self.speak("slow", text, voice="slow")

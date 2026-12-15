@@ -668,24 +668,33 @@ def _speak_chunk(req, chunk, path, tail):
     return words
 
 
+def plan_chunks(req, text):
+    """The chunks a request is spoken as: [(start, end, tail_pause, cache_key)].
+
+    A chunk's cache key depends only on its own text (plus the request's model,
+    voice and settings), never on its position. So after an edit, every
+    sentence that didn't change, including the old last one when text is
+    appended, is served from the cache and only edited sentences are generated.
+    """
+    return [(a, b, tail, _cache_key(req, text[a:b], tail)) for a, b, tail in split_chunks(text)]
+
+
 def _serve_speak(req, emit, cancelled):
     rid, text, model = req.get("id"), req.get("text", ""), req.get("model")
     if model not in GENERATORS:
         raise ValueError(f"Unknown model '{model}'. Available: {list(GENERATORS)}")
-    chunks = split_chunks(text)
+    chunks = plan_chunks(req, text)
     if not chunks:
         raise ValueError("Nothing to speak")
     emit({"id": rid, "type": "plan", "chunks": [
-        {"loc": _u16(text, a), "len": _u16(text, b) - _u16(text, a)} for a, b, _ in chunks
+        {"loc": _u16(text, a), "len": _u16(text, b) - _u16(text, a)} for a, b, _, _ in chunks
     ]})
     cache_dir = req.get("cache_dir") or os.path.join(tempfile.gettempdir(), "speaktext-cache")
-    for index, (a, b, tail) in enumerate(chunks):
+    for index, (a, b, tail, key) in enumerate(chunks):
         if rid in cancelled:
             emit({"id": rid, "type": "cancelled"})
             return
         chunk = text[a:b]
-        tail = 0.0 if index == len(chunks) - 1 else tail
-        key = _cache_key(req, chunk, tail)
         folder = os.path.join(cache_dir, key[:2])
         os.makedirs(folder, exist_ok=True)
         path = os.path.join(folder, key + ".wav")
