@@ -89,7 +89,9 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .system: return []
         case .kokoro: return ["kokoro-onnx==0.6.1", "soundfile", "numpy"]
-        case .pockettts: return ["pocket-tts==4.0.1", "numpy", "scipy"]
+        // pocket-tts 4.0.1 allows any tokenizers>=0.21, but tokenizers 1.0 removed
+        // Tokenizer.get_vocab_size, which it calls. Keep it below 1.0.
+        case .pockettts: return ["pocket-tts==4.0.1", "tokenizers<1", "numpy", "scipy"]
         case .supertonic: return ["supertonic==1.3.1", "numpy", "scipy"]
         case .qwen3tts: return ["mlx-audio==0.6.8", "numpy", "scipy"]
         // kittenml 0.9.8 only requires transformers>=4.55, but with transformers 5.x
