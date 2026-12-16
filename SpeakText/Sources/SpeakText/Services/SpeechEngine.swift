@@ -26,7 +26,11 @@ final class SpeechEngine: NSObject {
     private var playingLocal = false
 
     // System voice backend
-    private let synthesizer = AVSpeechSynthesizer()
+    private var synthesizer = AVSpeechSynthesizer()
+    /// The utterance being spoken; callbacks for any other (stopped) one are ignored.
+    private var currentUtterance: AVSpeechUtterance?
+    /// Stopped synthesizers, kept alive briefly while they wind down.
+    private var retiredSynthesizers: [AVSpeechSynthesizer] = []
     private var totalLength: Int = 0
     private var spokenLength: Int = 0
 
@@ -60,10 +64,25 @@ final class SpeechEngine: NSObject {
     }
 
     func stop() {
-        // Stop system voice
+        // Stop system voice. A synthesizer isn't reliable after it has been
+        // stopped (later speech can stay silent; see Apple's developer forums),
+        // and here it may be stopped while paused, so switch to a fresh one.
+        // The old one is detached first so its late "cancelled" callback can't
+        // mark the next speech as finished.
         if synthesizer.isSpeaking || synthesizer.isPaused {
-            synthesizer.stopSpeaking(at: .immediate)
+            let old = synthesizer
+            old.delegate = nil
+            old.stopSpeaking(at: .immediate)
+            retiredSynthesizers.append(old)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+                MainActor.assumeIsolated {
+                    self?.retiredSynthesizers.removeAll { $0 === old }
+                }
+            }
+            synthesizer = AVSpeechSynthesizer()
+            synthesizer.delegate = self
         }
+        currentUtterance = nil
         // Stop local model
         localSyncTask?.cancel()
         localSyncTask = nil
@@ -115,6 +134,7 @@ final class SpeechEngine: NSObject {
         spokenLength = 0
         progress = 0
 
+        currentUtterance = utterance
         synthesizer.speak(utterance)
         state = .speaking
     }
@@ -179,6 +199,7 @@ extension SpeechEngine: @preconcurrency AVSpeechSynthesizerDelegate {
         willSpeakRangeOfSpeechString characterRange: NSRange,
         utterance: AVSpeechUtterance
     ) {
+        guard utterance === currentUtterance else { return }
         spokenLength = characterRange.location + characterRange.length
         if totalLength > 0 {
             progress = Double(spokenLength) / Double(totalLength)
@@ -191,6 +212,8 @@ extension SpeechEngine: @preconcurrency AVSpeechSynthesizerDelegate {
         _ synthesizer: AVSpeechSynthesizer,
         didFinish utterance: AVSpeechUtterance
     ) {
+        guard utterance === currentUtterance else { return }
+        currentUtterance = nil
         state = .idle
         progress = 1
         spokenRange = nil
@@ -200,6 +223,8 @@ extension SpeechEngine: @preconcurrency AVSpeechSynthesizerDelegate {
         _ synthesizer: AVSpeechSynthesizer,
         didCancel utterance: AVSpeechUtterance
     ) {
+        guard utterance === currentUtterance else { return }
+        currentUtterance = nil
         state = .idle
         progress = 0
         spokenRange = nil

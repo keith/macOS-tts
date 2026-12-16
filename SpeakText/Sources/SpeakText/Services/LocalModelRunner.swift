@@ -39,6 +39,10 @@ final class LocalModelRunner: NSObject {
 
     private let pyEnv = PythonEnvironment.shared
 
+    /// Self-test only: use this Python, script and model ID (the script's
+    /// dependency-free "selftest" engine) instead of the engine's installed venv.
+    @ObservationIgnored var testOverride: (python: String, script: String, modelID: String)?
+
     // Worker
     @ObservationIgnored private var worker: TTSWorker?
     @ObservationIgnored private var workerStartup: (venvID: String, task: Task<TTSWorker, Error>)?
@@ -75,7 +79,7 @@ final class LocalModelRunner: NSObject {
         let id = UUID().uuidString
         requestID = id
         let request: [String: Any] = [
-            "model": model.pythonModelID,
+            "model": testOverride?.modelID ?? model.pythonModelID,
             "text": text,
             "voice": voice,
             "speed": Double(speed),
@@ -140,6 +144,17 @@ final class LocalModelRunner: NSObject {
     /// first, if needed) when necessary. Only one worker runs at a time, so only
     /// one model is held in memory.
     private func startedWorker(for model: TTSEngineKind) async throws -> TTSWorker {
+        if let test = testOverride {
+            if let worker, worker.isRunning, worker.venvID == "selftest" { return worker }
+            worker?.terminate()
+            let started = try TTSWorker(
+                python: test.python, script: test.script,
+                environment: ProcessInfo.processInfo.environment, venvID: "selftest",
+                log: { PythonEnvironment.shared.appendLog($0, timestamped: false) }
+            )
+            worker = started
+            return started
+        }
         if let worker, worker.isRunning, worker.venvID == model.venvID {
             return worker
         }

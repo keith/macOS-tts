@@ -12,6 +12,9 @@ struct HighlightingTextEditor: NSViewRepresentable {
     var highlight: NSRange?
     var font: NSFont = .systemFont(ofSize: 15)
     var onSubmit: () -> Void
+    /// Called when the user moves the caret or changes the selection
+    /// (e.g. clicks a word), with the new selected range.
+    var onSelectionChange: ((NSRange) -> Void)? = nil
 
     static let highlightColor = NSColor.findHighlightColor
 
@@ -86,6 +89,14 @@ struct HighlightingTextEditor: NSViewRepresentable {
 
         init(_ parent: HighlightingTextEditor) {
             self.parent = parent
+        }
+
+        func textViewDidChangeSelection(_ notification: Notification) {
+            guard let textView, let onSelectionChange = parent.onSelectionChange else { return }
+            let range = textView.selectedRange()
+            // Async: this also fires while SwiftUI is updating the view (when
+            // the text is set), where changing state is not allowed.
+            DispatchQueue.main.async { onSelectionChange(range) }
         }
 
         func textDidChange(_ notification: Notification) {

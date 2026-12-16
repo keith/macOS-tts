@@ -52,7 +52,9 @@ enum SelfTest {
         checkHighlighting()
         checkCancelTerminatesProcess()
         checkStreamingWorker()
+        checkSpeechStart()
         checkSystemVoiceAfterPause()
+        checkLocalPlaybackAfterPause()
 
         report("passed")
         exit(0)
@@ -297,6 +299,104 @@ enum SelfTest {
         expect(wait(30) { engine.state == .idle && engine.progress == 1 },
                "system voice resumes after a pause and finishes")
         report("system voice pause/resume/restart OK")
+    }
+
+    /// Where Speak starts: the whole text, the clicked word, or the selection.
+    private static func checkSpeechStart() {
+        let text = "  Hello world. Second 👋 sentence here.  "
+        let ns = text as NSString
+        func start(caret: Int, length: Int = 0) -> SpeechStart? {
+            SpeechStart.resolve(in: text, selection: NSRange(location: caret, length: length))
+        }
+        let whole = "Hello world. Second 👋 sentence here."
+        expect(start(caret: 0)?.text == whole && start(caret: 0)?.isPartial == false, "caret at start reads everything")
+        expect(start(caret: ns.length)?.text == whole, "caret at the end reads everything")
+        expect(start(caret: ns.length - 1)?.text == whole, "caret in trailing whitespace reads everything")
+        expect(start(caret: 2)?.offset == 2, "offset skips leading whitespace")
+        let second = ns.range(of: "Second")
+        let fromSecond = start(caret: second.location + 3)
+        expect(fromSecond?.text == "Second 👋 sentence here." && fromSecond?.offset == second.location
+               && fromSecond?.isPartial == true, "click inside a word starts at that word")
+        let sentence = ns.range(of: "sentence")
+        expect(start(caret: sentence.location + 2)?.offset == sentence.location, "click after an emoji starts at the word")
+        let after = start(caret: ns.range(of: "world.").location + 6)  // right after "world."
+        expect(after?.text.hasPrefix("world.") == true, "click at a word's end starts at that word")
+        expect(start(caret: sentence.location, length: sentence.length)?.text == "sentence", "a selection reads just the selection")
+        expect(SpeechStart.resolve(in: "   ", selection: NSRange(location: 1, length: 0)) == nil, "blank text: nothing to speak")
+        report("speech start (click a word) OK")
+    }
+
+    /// The local-model player must keep playing after a pause: resume finishes
+    /// from the same spot, and new speech (directly, or after Stop) plays to the
+    /// end. Uses the real streaming worker with the test engine. Skipped where
+    /// this machine can't play audio.
+    @MainActor
+    private static func checkLocalPlaybackAfterPause() {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("speaktext-selftest-\(UUID().uuidString)", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let script = dir.appendingPathComponent("speaktext_tts.py").path
+        try? PythonEnvironment.embeddedScript.write(toFile: script, atomically: true, encoding: .utf8)
+
+        let engine = SpeechEngine()
+        engine.localRunner.testOverride = ("/usr/bin/python3", script, "selftest")
+        defer { engine.stop() }
+        let settings = TTSSettings.shared
+
+        func wait(_ seconds: Double, until done: () -> Bool) -> Bool {
+            let deadline = Date().addingTimeInterval(seconds)
+            while !done() && Date() < deadline {
+                RunLoop.main.run(until: Date().addingTimeInterval(0.03))
+            }
+            return done()
+        }
+        func finishes(_ seconds: Double = 30) -> Bool {
+            wait(seconds) { engine.state == .idle && engine.progress == 1 }
+        }
+        let text = "First sentence of the local test. Second sentence keeps it going. Third sentence ends it here."
+        let third = (text as NSString).range(of: "Third")
+
+        engine.speak(text, using: .kokoro, settings: settings)
+        guard finishes() else {
+            report("local playback: skipped, this machine can't play audio (state \(engine.state))")
+            return
+        }
+
+        // Pause, then resume: progress freezes while paused, then reaches the end.
+        engine.speak(text, using: .kokoro, settings: settings)
+        expect(wait(20) { engine.state == .speaking && engine.spokenRange != nil }, "local speech started")
+        engine.togglePause()
+        _ = wait(0.2) { false }
+        let pausedAt = engine.progress
+        _ = wait(0.6) { false }
+        expect(engine.state == .paused, "local speech paused (state \(engine.state))")
+        expect(abs(engine.progress - pausedAt) < 0.001, "local playback stays still while paused")
+        engine.togglePause()
+        var reachedThird = false
+        expect(wait(30) {
+            if let word = engine.spokenRange, word.location >= third.location { reachedThird = true }
+            return engine.state == .idle && engine.progress == 1
+        }, "local speech resumes after a pause and finishes")
+        expect(reachedThird, "resumed playback continued through later sentences")
+
+        // Pause, then speak something new: it must play (not stay silent).
+        engine.speak(text, using: .kokoro, settings: settings)
+        expect(wait(20) { engine.state == .speaking }, "local speech started (2)")
+        engine.togglePause()
+        _ = wait(0.3) { false }
+        engine.speak("A new request after pausing.", using: .kokoro, settings: settings)
+        expect(finishes(), "new local speech after a pause plays to the end (state \(engine.state))")
+
+        // Pause, Stop, then speak again.
+        engine.speak(text, using: .kokoro, settings: settings)
+        expect(wait(20) { engine.state == .speaking }, "local speech started (3)")
+        engine.togglePause()
+        _ = wait(0.3) { false }
+        engine.stop()
+        engine.speak("Speaking again after pause and stop.", using: .kokoro, settings: settings)
+        expect(finishes(), "local speech after pause and stop plays to the end (state \(engine.state))")
+        report("local playback pause/resume/restart OK")
     }
 
     private static func findTextView(in view: NSView?) -> NSTextView? {

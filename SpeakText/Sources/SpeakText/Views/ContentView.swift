@@ -5,17 +5,42 @@ struct ContentView: View {
     var hotKeyManager: GlobalHotKeyManager
     @State private var text = ""
     @State private var showLog = false
+    /// The editor's caret or selection: where "Speak from here" starts.
+    @State private var selection = NSRange(location: 0, length: 0)
+    /// What is being spoken from the editor, and where it starts in the text.
+    @State private var origin: SpeechOrigin?
+    /// The user clicked somewhere else while paused: Play starts from there
+    /// instead of resuming.
+    @State private var movedWhilePaused = false
     private let settings = TTSSettings.shared
     private let pyEnv = PythonEnvironment.shared
+
+    /// Speech started from the editor: the spoken text, where it starts in the
+    /// editor text, and the editor text at that moment.
+    struct SpeechOrigin: Equatable {
+        let spoken: String
+        let offset: Int
+        let editorText: String
+    }
+
+    /// Where Speak would start right now (whole text, a clicked word, or a selection).
+    private var start: SpeechStart? {
+        SpeechStart.resolve(in: text, selection: selection)
+    }
 
     var body: some View {
         VStack(spacing: 0) {
             // Main text editor area; highlights the word being spoken.
-            // Return speaks, Shift+Return inserts a newline.
+            // Return speaks (from the clicked word, if any), Shift+Return
+            // inserts a newline.
             HighlightingTextEditor(
                 text: $text,
-                highlight: Self.highlightRange(in: text, engine: engine),
-                onSubmit: speakText
+                highlight: Self.highlightRange(in: text, origin: origin, engine: engine),
+                onSubmit: speakText,
+                onSelectionChange: { range in
+                    selection = range
+                    if engine.state == .paused { movedWhilePaused = true }
+                }
             )
             .padding(4)
 
@@ -50,6 +75,9 @@ struct ContentView: View {
             if case .error = newState, !pyEnv.installLog.isEmpty {
                 showLog = true
             }
+            if newState != .paused {
+                movedWhilePaused = false
+            }
         }
         .onChange(of: pyEnv.status) { _, newStatus in
             switch newStatus {
@@ -82,7 +110,7 @@ struct ContentView: View {
                     .foregroundStyle(.orange)
                     .font(.caption)
             } else {
-                Text("Press Enter to speak")
+                Text("Press Return to speak. Click a word to start from it.")
                     .foregroundStyle(.secondary)
                     .font(.caption)
             }
@@ -106,7 +134,9 @@ struct ContentView: View {
                 }
             }
         case .paused:
-            Text("Paused. Press Enter or Resume to continue")
+            Text(playFromClick
+                 ? "Paused. Play starts from the word you clicked"
+                 : "Paused. Press Return or Resume to continue")
                 .foregroundStyle(.orange)
                 .font(.caption)
         case .error(let msg):
@@ -184,19 +214,28 @@ struct ContentView: View {
                 .help("Pause. Resume continues from the same spot.")
                 stopButton(title: "Stop")
             case .paused:
-                Button { engine.togglePause() } label: {
-                    Label("Resume", systemImage: "play.fill")
+                if playFromClick {
+                    Button { speakText() } label: {
+                        Label("Play from here", systemImage: "play.fill")
+                    }
+                    .help("Start from the word you clicked (or press Return)")
+                } else {
+                    Button { engine.togglePause() } label: {
+                        Label("Resume", systemImage: "play.fill")
+                    }
+                    .help("Continue from where it paused (or press Return)")
                 }
-                .help("Continue from where it paused (or press Enter)")
                 stopButton(title: "Stop")
             case .generating:
                 stopButton(title: "Cancel")
             case .idle, .error:
                 Button { speakText() } label: {
-                    Label("Speak", systemImage: "play.fill")
+                    Label(start?.isPartial == true ? "Speak from here" : "Speak", systemImage: "play.fill")
                 }
-                .help("Speak the text (or press Enter)")
-                .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .help(start?.isPartial == true
+                      ? "Speak from the word you clicked, or the selection (or press Return)"
+                      : "Speak the text (or press Return). Click a word first to start from it.")
+                .disabled(start == nil)
             }
         }
         .labelStyle(.titleAndIcon)
@@ -222,33 +261,47 @@ struct ContentView: View {
 
     // MARK: - Highlighting
 
-    /// Where in the editor's text the word being spoken is, if the spoken text
-    /// came from the editor (and hasn't been edited since). Text spoken from
-    /// another app via the global hotkey isn't in the editor, so it isn't shown.
-    static func highlightRange(in editorText: String, engine: SpeechEngine) -> NSRange? {
+    /// Where in the editor's text the word being spoken is. Speech started from
+    /// the editor knows its own offset (it may start mid-text, from a clicked
+    /// word) and is shown only while the text is unchanged. Other speech (the
+    /// global hotkey) is shown if the same text happens to be in the editor.
+    static func highlightRange(in editorText: String, origin: SpeechOrigin?,
+                               engine: SpeechEngine) -> NSRange? {
         guard let spoken = engine.spokenText,
               let word = engine.spokenRange,
-              word.location != NSNotFound
+              word.location != NSNotFound,
+              NSMaxRange(word) <= (spoken as NSString).length
         else { return nil }
-        // The editor text is trimmed before speaking, so find where it starts.
-        let base = (editorText as NSString).range(of: spoken)
-        guard base.location != NSNotFound,
-              NSMaxRange(word) <= base.length
-        else { return nil }
-        return NSRange(location: base.location + word.location, length: word.length)
+        let base: Int
+        if let origin, origin.spoken == spoken {
+            guard origin.editorText == editorText else { return nil }  // edited since
+            base = origin.offset
+        } else {
+            let found = (editorText as NSString).range(of: spoken)
+            guard found.location != NSNotFound else { return nil }
+            base = found.location
+        }
+        return NSRange(location: base + word.location, length: word.length)
     }
 
     // MARK: - Actions
 
+    /// Paused, and the user has since clicked somewhere: Play starts there.
+    private var playFromClick: Bool {
+        engine.state == .paused && movedWhilePaused && start != nil
+    }
+
     private func speakText() {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        // Enter on paused, unchanged text resumes from the same spot.
-        if engine.state == .paused && engine.spokenText == trimmed {
+        guard let start else { return }
+        // Return on paused, unchanged text without a new click resumes from
+        // the same spot.
+        if engine.state == .paused && !movedWhilePaused && origin?.editorText == text {
             engine.togglePause()
             return
         }
-        engine.speak(trimmed, settings: settings)
+        origin = SpeechOrigin(spoken: start.text, offset: start.offset, editorText: text)
+        movedWhilePaused = false
+        engine.speak(start.text, settings: settings)
     }
 }
 
