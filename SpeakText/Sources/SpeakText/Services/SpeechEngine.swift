@@ -44,12 +44,16 @@ final class SpeechEngine: NSObject {
     // MARK: - Public API
 
     func speak(_ text: String, settings: TTSSettings) {
+        speak(text, using: settings.selectedEngine, settings: settings)
+    }
+
+    func speak(_ text: String, using engine: TTSEngineKind, settings: TTSSettings) {
         stop()
         spokenText = text
-        playingLocal = settings.selectedEngine.isLocalModel
+        playingLocal = engine.isLocalModel
 
         if playingLocal {
-            speakLocal(text, settings: settings)
+            speakLocal(text, engine: engine, settings: settings)
         } else {
             speakSystem(text, settings: settings)
         }
@@ -117,15 +121,15 @@ final class SpeechEngine: NSObject {
 
     // MARK: - Local Model
 
-    private func speakLocal(_ text: String, settings: TTSSettings) {
+    private func speakLocal(_ text: String, engine: TTSEngineKind, settings: TTSSettings) {
         state = .generating
 
         localRunner.speak(
             text,
-            model: settings.selectedEngine,
+            model: engine,
             speed: settings.localModelSpeed,
             quality: settings.qualitySlider,
-            voice: settings.voice(for: settings.selectedEngine)
+            voice: settings.voice(for: engine)
         )
 
         // Mirror the local runner's state, including through pauses (the loop
