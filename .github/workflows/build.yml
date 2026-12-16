@@ -66,14 +66,27 @@ jobs:
           codesign --verify --deep --strict --verbose=2 "$APP"
 
       - name: Package downloads (zip + dmg)
+        env:
+          SPEAKTEXT_VERSION: ${{ inputs.version }}
         run: |
           mkdir -p dist
-          ditto -c -k --sequesterRsrc --keepParent build/SpeakText.app dist/SpeakText.zip
+          # Install steps + this version's notes (CHANGELOG.md, docs/INSTALL.md).
+          # CI and dry-run versions have no changelog entry: use the newest one.
+          python3 ../.github/scripts/release_notes.py text "${SPEAKTEXT_VERSION:-latest}" --fallback-latest > "build/Read Me.txt"
+          cat "build/Read Me.txt"
 
-          # Drag-to-install disk image: the app plus a link to /Applications.
+          # Zip: the app and Read Me.txt at the top level.
+          ZIPSTAGE="$(mktemp -d)"
+          ditto build/SpeakText.app "$ZIPSTAGE/SpeakText.app"
+          cp "build/Read Me.txt" "$ZIPSTAGE/"
+          ditto -c -k --sequesterRsrc "$ZIPSTAGE" dist/SpeakText.zip
+          rm -rf "$ZIPSTAGE"
+
+          # Drag-to-install disk image: the app, a link to /Applications, and Read Me.txt.
           STAGE="$(mktemp -d)"
           ditto build/SpeakText.app "$STAGE/SpeakText.app"
           ln -s /Applications "$STAGE/Applications"
+          cp "build/Read Me.txt" "$STAGE/"
           hdiutil create -volname SpeakText -srcfolder "$STAGE" -fs HFS+ -format UDZO -ov dist/SpeakText.dmg
           rm -rf "$STAGE"
           ls -lh dist
@@ -85,6 +98,7 @@ jobs:
           ditto -x -k dist/SpeakText.zip "$UNZIP"
           test -x "$UNZIP/SpeakText.app/Contents/MacOS/SpeakText"
           codesign --verify --deep --strict "$UNZIP/SpeakText.app"
+          grep -q "xattr -dr com.apple.quarantine" "$UNZIP/Read Me.txt"
 
           # The dmg must mount and contain the same app plus the Applications link.
           MNT="$(mktemp -d)"
@@ -93,7 +107,8 @@ jobs:
           test -x "$MNT/SpeakText.app/Contents/MacOS/SpeakText"
           test -L "$MNT/Applications"
           codesign --verify --deep --strict "$MNT/SpeakText.app"
-          echo "zip and dmg both contain a valid SpeakText.app"
+          grep -q "xattr -dr com.apple.quarantine" "$MNT/Read Me.txt"
+          echo "zip and dmg both contain a valid SpeakText.app and Read Me.txt"
 
       - name: Launch smoke test (packaged app, build dir hidden)
         run: |

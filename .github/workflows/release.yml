@@ -36,6 +36,12 @@ jobs:
       version: ${{ steps.v.outputs.version }}
       tag: ${{ steps.v.outputs.tag }}
     steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            CHANGELOG.md
+            .github/scripts
+
       - id: v
         env:
           GH_TOKEN: ${{ github.token }}
@@ -55,6 +61,8 @@ jobs:
             echo "::error::'$VERSION' is not a version like 1.2.3 or 1.2.3-beta.1"
             exit 1
           fi
+          # Every release needs notes: fail now rather than after the build.
+          python3 .github/scripts/release_notes.py check "$VERSION"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
           echo "Releasing v$VERSION from $GITHUB_REF_NAME ($GITHUB_SHA)"
@@ -75,7 +83,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          sparse-checkout: .github/scripts
+          sparse-checkout: |
+            CHANGELOG.md
+            docs
+            .github/scripts
 
       - uses: actions/download-artifact@v8
         with:
@@ -88,6 +99,8 @@ jobs:
       - name: Publish release with downloads
         env:
           GH_TOKEN: ${{ github.token }}
-        run: >-
-          bash .github/scripts/publish-release.sh publish
-          "${{ needs.version.outputs.tag }}" "${{ needs.version.outputs.version }}" dist
+          VERSION: ${{ needs.version.outputs.version }}
+          TAG: ${{ needs.version.outputs.tag }}
+        run: |
+          python3 .github/scripts/release_notes.py markdown "$VERSION" > release-notes.md
+          bash .github/scripts/publish-release.sh publish "$TAG" "$VERSION" dist release-notes.md

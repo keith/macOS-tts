@@ -4,11 +4,7 @@ A macOS app that converts text to speech using on-device AI models on Apple Sili
 
 ## Download
 
-Grab **SpeakText.dmg** from the [latest release](https://github.com/keith/macOS-tts/releases/latest) ([direct link](https://github.com/keith/macOS-tts/releases/latest/download/SpeakText.dmg)), open it and drag SpeakText into Applications. A `SpeakText.zip` of the same app is attached too. The app isn't notarized, so clear the quarantine flag once after installing:
-
-```bash
-xattr -dr com.apple.quarantine /Applications/SpeakText.app
-```
+Get **SpeakText.dmg** from the [latest release](https://github.com/keith/macOS-tts/releases/latest) and follow the [install steps](docs/INSTALL.md). The download also includes them in "Read Me.txt". SpeakText isn't notarized by Apple yet, so the first time you open it, macOS blocks it, sometimes saying the app is "damaged". It isn't; step 4 of the install guide shows how to allow it. What changed in each version is in the [changelog](CHANGELOG.md).
 
 ## Usage
 
@@ -103,7 +99,7 @@ Model weights are downloaded from Hugging Face on first use, so the first run of
   - **From GitHub:** Actions → **Release** → **Run workflow**. Pick the branch, enter a version such as `1.1.0`, and run. The `v1.1.0` tag is created on that branch's latest commit when the release is published. The run fails up front if the tag already exists.
   - **From git:** `git tag v1.1.0 && git push origin v1.1.0`
 
-  Don't create releases by hand in GitHub's Releases page, because the workflow creates the release itself. The version is stamped into `Info.plist`. Tags with a suffix (e.g. `v1.1.0-beta.1`) are published as pre-releases. The release is created as a draft first, and its downloads are fetched back and checksum-verified before it is published. If verification fails, nothing goes public and the draft is left for inspection.
+  Add a section for the version to [CHANGELOG.md](CHANGELOG.md) first: the release fails without one. Its notes, plus the [install steps](docs/INSTALL.md), appear on the release page and in a "Read Me.txt" inside the dmg and zip. Don't create releases by hand in GitHub's Releases page, because the workflow creates the release itself. The version is stamped into `Info.plist`. Tags with a suffix (e.g. `v1.1.0-beta.1`) are published as pre-releases. The release is created as a draft first, and its downloads are fetched back and checksum-verified before it is published. If verification fails, nothing goes public and the draft is left for inspection.
 - **Release dry run** (`.github/workflows/release-dry-run.yml`) runs the whole release pipeline whenever it changes. It drafts a release, verifies the downloads and deletes the draft, without creating a tag.
 
 All three share `.github/workflows/build.yml` (and the release ones share `.github/scripts/publish-release.sh`), so what CI tests is what gets released. Builds are arm64 only and ad-hoc signed (not notarized).

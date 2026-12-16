@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Publish SpeakText.dmg and SpeakText.zip as GitHub release downloads.
 #
-# Usage: publish-release.sh <publish|dry-run> <tag> <version> <assets-dir>
+# Usage: publish-release.sh <publish|dry-run> <tag> <version> <assets-dir> <notes.md>
+#
+# <notes.md> is the release page text (from .github/scripts/release_notes.py).
 #
 # The release is always created as a draft first. The uploaded assets are then
 # downloaded back and checked (names, checksums, app inside the zip). Only then:
@@ -12,7 +14,7 @@
 # Needs: gh (authenticated via GH_TOKEN), GITHUB_REPOSITORY, GITHUB_SHA.
 set -euo pipefail
 
-MODE="$1"; TAG="$2"; VERSION="$3"; ASSETS="$4"
+MODE="$1"; TAG="$2"; VERSION="$3"; ASSETS="$4"; NOTES="$(cd "$(dirname "$5")" && pwd)/$(basename "$5")"
 REPO="${GITHUB_REPOSITORY:?}"
 FILES=(SpeakText.dmg SpeakText.zip)
 
@@ -26,20 +28,7 @@ done
 sha256sum "${FILES[@]}" > SHA256SUMS
 cat SHA256SUMS
 
-cat > "$WORK/notes.md" <<'EOF'
-### Download
-
-- **SpeakText.dmg**: open it and drag SpeakText into Applications.
-- **SpeakText.zip**: the same app, zipped.
-
-The app is ad-hoc signed, not notarized, so macOS quarantines it on download. Clear that once after installing:
-
-```
-xattr -dr com.apple.quarantine /Applications/SpeakText.app
-```
-
-Requires macOS 14+ on Apple Silicon. Local AI models are downloaded the first time you use each one.
-EOF
+test -s "$NOTES" || { echo "::error::release notes file $NOTES is missing or empty"; exit 1; }
 
 PRERELEASE=()
 if [[ "$VERSION" == *-* ]]; then PRERELEASE=(--prerelease); fi
@@ -59,7 +48,7 @@ gh release create "$TAG" "${FILES[@]}" SHA256SUMS \
     --draft \
     --target "$GITHUB_SHA" \
     --title "SpeakText $VERSION" \
-    --notes-file "$WORK/notes.md" \
+    --notes-file "$NOTES" \
     --generate-notes \
     "${PRERELEASE[@]}"
 
@@ -69,6 +58,8 @@ gh release view "$TAG" --repo "$REPO" --json assets \
 mkdir "$WORK/dl"
 gh release download "$TAG" --repo "$REPO" --dir "$WORK/dl"
 (cd "$WORK/dl" && sha256sum --check --strict SHA256SUMS)
+unzip -l "$WORK/dl/SpeakText.zip" | grep -q 'Read Me.txt$' \
+    || { echo "::error::SpeakText.zip does not contain Read Me.txt"; exit 1; }
 unzip -l "$WORK/dl/SpeakText.zip" | grep -q 'SpeakText.app/Contents/MacOS/SpeakText$' \
     || { echo "::error::SpeakText.zip does not contain the app binary"; exit 1; }
 echo "Downloads verified: ${FILES[*]}"
