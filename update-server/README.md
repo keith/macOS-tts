@@ -67,60 +67,45 @@ their assets.
 
 ### 4. Run the server
 
-On the server machine (Linux with systemd and Python 3.9 or newer; nothing
-else to install), from a copy of this folder:
+The server runs from a clone of this repository as a systemd **user** service
+(Python 3.9 or newer; nothing else to install). It reads its settings from
+`.env` in the repository root; environment variables with the same names win.
 
 ```bash
-sudo install -D -m 644 speaktext_update_server.py /opt/speaktext-updates/speaktext_update_server.py
-sudo install -m 644 speaktext-updates.service /etc/systemd/system/
-sudo install -m 600 speaktext-updates.env.example /etc/speaktext-updates.env
-sudo nano /etc/speaktext-updates.env    # set PUBLIC_URL and GITHUB_TOKEN
-sudo systemctl daemon-reload
-sudo systemctl enable --now speaktext-updates
+git clone https://github.com/keith/macOS-tts ~/macOS-tts && cd ~/macOS-tts
+cp .env.example .env && chmod 600 .env
+$EDITOR .env                            # set GITHUB_TOKEN; check PUBLIC_URL
+mkdir -p ~/.config/systemd/user
+cp update-server/speaktext-updates.service ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now speaktext-updates.service
+loginctl enable-linger "$USER"          # keep it running when you're logged out
 curl http://127.0.0.1:8080/healthz      # lists the releases it picked up
-journalctl -u speaktext-updates -f      # its log
+journalctl --user -u speaktext-updates -f
 ```
 
-The service runs as a throwaway system user that can write only to
-`/var/lib/speaktext-updates`, where it keeps the releases. To update the
-server later, copy the new `speaktext_update_server.py` over the old one and
-run `sudo systemctl restart speaktext-updates`.
+The service file expects the clone at `~/macOS-tts`; if it's elsewhere, change
+`ExecStart` and `WorkingDirectory`. Releases are kept in `update-server/data/`
+(git ignores it and `.env`). To update the server: `git pull`, then
+`systemctl --user restart speaktext-updates`. To try it without the service,
+run `python3 update-server/speaktext_update_server.py`.
 
 `PUBLIC_URL` is the address the app uses. It must match `SPARKLE_FEED_URL`
 without the `/appcast.xml` part, because the download links in the appcast are
 built from it.
 
-To try it without installing anything, run it in a terminal:
+### 5. Make it reachable
 
-```bash
-PUBLIC_URL=https://updates.example.com GITHUB_REPOSITORY=keith/macOS-tts \
-GITHUB_TOKEN=github_pat_... DATA_DIR=./data python3 speaktext_update_server.py
-```
+#### On your home network, e.g. `taco.local`
 
-### 5. Serve it over HTTPS
+`.env.example` is set up for this: plain HTTP at the server's `.local` name.
+Here, for a server named `taco`:
 
-Put the server behind a reverse proxy with TLS. For example, with
-[Caddy](https://caddyserver.com/), which gets the certificate itself:
-
-```
-updates.example.com {
-    reverse_proxy 127.0.0.1:8080
-}
-```
-
-#### Or: plain HTTP on your home network, e.g. `taco.local`
-
-A server that's only reachable on your own network (or a VPN) can skip HTTPS
-and be addressed by its `.local` name. Here, for a server named `taco`:
-
-1. In `/etc/speaktext-updates.env`, set
-   `PUBLIC_URL=http://taco.local:8080` and `HOST=::`, then
-   `sudo systemctl restart speaktext-updates`.
-2. Make sure the name resolves. Linux machines announce `<hostname>.local`
-   with Avahi; desktop installs usually have it, servers often don't:
-   `sudo apt install avahi-daemon` (Debian/Ubuntu) or
-   `sudo dnf install avahi && sudo systemctl enable --now avahi-daemon` (Fedora).
-   From a Mac, `curl http://taco.local:8080/healthz` should answer.
+1. In `.env`: `PUBLIC_URL=http://taco.local:8080` and `HOST=::`. `::` listens
+   over IPv6 and IPv4; Macs often reach `.local` names over IPv6 first.
+2. Make sure the name resolves. Linux announces `<hostname>.local` with Avahi:
+   `sudo systemctl enable --now avahi-daemon` (install `avahi` first if it's
+   missing). From a Mac, `curl http://taco.local:8080/healthz` should answer.
 3. Open the port if the server has a firewall, e.g. `sudo ufw allow 8080/tcp`.
 4. Set the repository variable `SPARKLE_FEED_URL` to
    `http://taco.local:8080/appcast.xml`.
@@ -135,22 +120,40 @@ devices on your local network"). Click **Allow**. If you clicked Don't Allow,
 turn SpeakText on under **System Settings → Privacy & Security → Local
 Network**.
 
+#### Or: over HTTPS
+
+Set `HOST=127.0.0.1` and put the server behind a reverse proxy with TLS. For
+example, with [Caddy](https://caddyserver.com/), which gets the certificate
+itself:
+
+```
+updates.example.com {
+    reverse_proxy 127.0.0.1:8080
+}
+```
+
+Then `PUBLIC_URL=https://updates.example.com` and `SPARKLE_FEED_URL` is
+`https://updates.example.com/appcast.xml`.
+
 ### 6. Release as usual
 
 The next release (Actions → **Release** → Run workflow) is signed
 automatically. Installed apps see it the next time they check, within an hour
 or at their next launch. You can force the server to check GitHub now with
-`curl -X POST https://updates.example.com/refresh`.
+`curl -X POST http://taco.local:8080/refresh`.
 
 **The first build with updates has to be installed by hand once.** Versions
 built before the variables were set have no updater.
 
 ## Configuration
 
+Set in `.env` at the repository root (see `.env.example`) or as environment
+variables, which override `.env`.
+
 | Variable | Default | |
 |---|---|---|
 | `PUBLIC_URL` | (required) | Base URL the app reaches the server at |
-| `DATA_DIR` | `./data` | Where releases are stored |
+| `DATA_DIR` | `update-server/data` | Where releases are stored; a relative path is relative to the repository root |
 | `GITHUB_REPOSITORY` | (none) | `owner/name` to pick up releases from; empty serves only releases added by hand |
 | `GITHUB_TOKEN` | (none) | Read-only token for that repository |
 | `REFRESH_INTERVAL` | `300` | Seconds between GitHub checks |

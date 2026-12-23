@@ -12,11 +12,13 @@ The release workflow signs each dmg with the Ed25519 key whose public half is
 built into the app, so the app (Sparkle) rejects anything this server, or
 anyone between it and the app, didn't get from a real release.
 
-Python 3.9+, standard library only. Configuration (environment variables):
+Python 3.9+, standard library only. Configuration comes from the .env file at
+the repository root (see .env.example), and environment variables, which win:
 
     PUBLIC_URL           Base URL the app uses to reach this server, e.g.
-                         https://updates.example.com (required; no trailing /).
-    DATA_DIR             Where releases are stored (default ./data).
+                         http://taco.local:8080 (required; no trailing /).
+    DATA_DIR             Where releases are stored (default update-server/data;
+                         a relative path is relative to the repository root).
     GITHUB_REPOSITORY    owner/name to pick up releases from (empty: only
                          releases added by hand are served).
     GITHUB_TOKEN         Token that can read that repository's releases
@@ -33,7 +35,6 @@ Endpoints: GET /appcast.xml, GET /downloads/<version>/<file>, GET /healthz,
 POST /refresh (check GitHub now).
 """
 import email.utils
-import socket
 import hashlib
 import html
 import json
@@ -41,6 +42,8 @@ import logging
 import os
 import re
 import shutil
+import socket
+import stat
 import tempfile
 import threading
 import time
@@ -52,15 +55,63 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 log = logging.getLogger("speaktext-updates")
 
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ENV_FILE = os.path.join(REPO_ROOT, ".env")
 MANIFEST = "SpeakText-update.json"
 DMG = "SpeakText.dmg"
 _VERSION_RE = re.compile(r"^[0-9A-Za-z][0-9A-Za-z.+-]{0,63}$")
 
 
+_ENV_KEY_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
+def read_env_file(path):
+    """KEY=value lines from a .env file ({} if there is none).
+
+    Blank lines and # comments are skipped, an "export " prefix is allowed, and
+    a value may be wrapped in single or double quotes (kept verbatim inside).
+    """
+    try:
+        f = open(path, encoding="utf-8")
+    except FileNotFoundError:
+        return {}
+    values = {}
+    with f:
+        if os.fstat(f.fileno()).st_mode & (stat.S_IRWXG | stat.S_IRWXO):
+            log.warning("%s can be read by other users and may hold GITHUB_TOKEN: run chmod 600 on it", path)
+        for number, raw in enumerate(f, 1):
+            line = raw.strip()
+            if not line or line.startswith("#"):
+                continue
+            if line.startswith("export "):
+                line = line[len("export "):].lstrip()
+            key, sep, value = line.partition("=")
+            key = key.strip()
+            if not sep or not _ENV_KEY_RE.match(key):
+                log.warning("%s:%d: ignored (expected KEY=value)", path, number)
+                continue
+            value = value.strip()
+            if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+                value = value[1:-1]
+            else:
+                value = re.split(r"\s+#", value, maxsplit=1)[0]
+            values[key] = value
+    return values
+
+
+def load_settings(env_file=ENV_FILE, environ=os.environ):
+    """The .env file's settings, overridden by real environment variables."""
+    settings = read_env_file(env_file)
+    if settings:
+        log.info("Read settings from %s", env_file)
+    settings.update(environ)
+    return settings
+
+
 class Config:
     def __init__(self, env=os.environ):
         self.public_url = env.get("PUBLIC_URL", "").rstrip("/")
-        self.data_dir = os.path.abspath(env.get("DATA_DIR", "data"))
+        self.data_dir = os.path.abspath(os.path.join(REPO_ROOT, env.get("DATA_DIR") or os.path.join("update-server", "data")))
         self.repo = env.get("GITHUB_REPOSITORY", "").strip()
         self.token = env.get("GITHUB_TOKEN", "").strip()
         self.refresh_interval = float(env.get("REFRESH_INTERVAL", "300"))
@@ -70,7 +121,8 @@ class Config:
         self.port = int(env.get("PORT", "8080"))
         self.api = env.get("GITHUB_API_URL", "https://api.github.com").rstrip("/")
         if not self.public_url:
-            raise SystemExit("PUBLIC_URL is required, e.g. https://updates.example.com")
+            raise SystemExit(f"PUBLIC_URL is required: set it in {ENV_FILE} (see .env.example), "
+                             "e.g. PUBLIC_URL=http://taco.local:8080")
 
     @property
     def releases_dir(self):
@@ -398,15 +450,17 @@ class Server:
 
     def serve(self):
         httpd = make_http_server(self.cfg.host, self.cfg.port, self.handler())
-        log.info("Serving %s on %s:%d (releases in %s; GitHub: %s)", self.cfg.public_url, self.cfg.host,
-                 self.cfg.port, self.cfg.releases_dir, self.cfg.repo or "off")
+        host, port = httpd.server_address[:2]
+        where = f"[{host}]:{port}" if ":" in host else f"{host}:{port}"
+        log.info("Serving %s on %s (releases in %s; GitHub: %s)", self.cfg.public_url, where,
+                 self.cfg.releases_dir, self.cfg.repo or "off")
         threading.Thread(target=self.refresh, kwargs={"force": True}, daemon=True).start()
         httpd.serve_forever()
 
 
 def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    cfg = Config()
+    cfg = Config(load_settings())
     os.makedirs(cfg.releases_dir, exist_ok=True)
     Server(cfg).serve()
 

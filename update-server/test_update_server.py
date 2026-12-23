@@ -276,5 +276,55 @@ class UpdateServerTest(unittest.TestCase):
         self.assertIn("does not match", r.stderr)
 
 
+class EnvFileTest(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.dir)
+        self.path = os.path.join(self.dir, ".env")
+
+    def write(self, text, mode=0o600):
+        with open(self.path, "w") as f:
+            f.write(text)
+        os.chmod(self.path, mode)
+
+    def test_parses_comments_quotes_and_export(self):
+        self.write("""
+# a comment
+PUBLIC_URL=http://taco.local:8080
+export GITHUB_REPOSITORY = keith/macOS-tts
+GITHUB_TOKEN="abc # not a comment"
+HOST='::'
+PORT=8080   # inline comment
+EMPTY=
+not a setting
+""")
+        with self.assertLogs("speaktext-updates", "WARNING") as logs:
+            values = srv.read_env_file(self.path)
+        self.assertEqual(values, {
+            "PUBLIC_URL": "http://taco.local:8080", "GITHUB_REPOSITORY": "keith/macOS-tts",
+            "GITHUB_TOKEN": "abc # not a comment", "HOST": "::", "PORT": "8080", "EMPTY": "",
+        })
+        self.assertIn(":9: ignored", "\n".join(logs.output))
+
+    def test_environment_overrides_file_and_missing_file_is_fine(self):
+        self.write("PUBLIC_URL=http://taco.local:8080\nPORT=8080\n")
+        settings = srv.load_settings(self.path, {"PORT": "9000"})
+        self.assertEqual((settings["PUBLIC_URL"], settings["PORT"]), ("http://taco.local:8080", "9000"))
+        self.assertEqual(srv.load_settings(os.path.join(self.dir, "missing"), {"A": "1"}), {"A": "1"})
+
+    def test_warns_when_others_can_read_it(self):
+        self.write("PUBLIC_URL=http://taco.local:8080\n", mode=0o644)
+        with self.assertLogs("speaktext-updates", "WARNING") as logs:
+            srv.read_env_file(self.path)
+        self.assertIn("chmod 600", "\n".join(logs.output))
+
+    def test_data_dir_is_relative_to_the_repository(self):
+        root = os.path.dirname(os.path.dirname(os.path.abspath(srv.__file__)))
+        cfg = srv.Config({"PUBLIC_URL": "http://taco.local:8080"})
+        self.assertEqual(cfg.data_dir, os.path.join(root, "update-server", "data"))
+        cfg = srv.Config({"PUBLIC_URL": "http://taco.local:8080", "DATA_DIR": "elsewhere"})
+        self.assertEqual(cfg.data_dir, os.path.join(root, "elsewhere"))
+
+
 if __name__ == "__main__":
     unittest.main()
