@@ -220,6 +220,20 @@ class UpdateServerTest(unittest.TestCase):
         self.assertEqual((status, body), (200, b""))
         self.assertEqual(headers["Content-Length"], str(len(self.gh.releases[0][3]["SpeakText.dmg"])))
 
+    def test_dual_stack_listens_on_ipv4_and_ipv6(self):
+        httpd = srv.make_http_server("::", 0, srv.Server(srv.Config({"PUBLIC_URL": "http://taco.local:8080",
+                                                                     "DATA_DIR": self.data})).handler())
+        self.addCleanup(httpd.server_close)
+        self.addCleanup(httpd.shutdown)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        port = httpd.server_address[1]
+        urls = [f"http://127.0.0.1:{port}/appcast.xml"]
+        if srv.ipv6_available():
+            urls.append(f"http://[::1]:{port}/appcast.xml")
+        for url in urls:
+            with urllib.request.urlopen(url) as r:
+                self.assertIn(b"<rss", r.read(), url)
+
     def test_refresh_endpoint_checks_now(self):
         self.start()
         self.assertEqual(self.items(), [])

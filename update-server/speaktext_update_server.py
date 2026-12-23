@@ -24,13 +24,16 @@ Python 3.9+, standard library only. Configuration (environment variables):
     REFRESH_INTERVAL     Seconds between GitHub checks (default 300).
     INCLUDE_PRERELEASES  1 to also serve pre-releases (default 0).
     KEEP_RELEASES        How many releases to keep and list (default 3).
-    HOST, PORT           Where to listen (default 0.0.0.0:8080).
+    HOST, PORT           Where to listen (default 0.0.0.0:8080). "::" listens on
+                         IPv6 and IPv4 at once, best for names like taco.local
+                         that Macs often reach over IPv6 first.
     GITHUB_API_URL       GitHub API base (default https://api.github.com).
 
 Endpoints: GET /appcast.xml, GET /downloads/<version>/<file>, GET /healthz,
 POST /refresh (check GitHub now).
 """
 import email.utils
+import socket
 import hashlib
 import html
 import json
@@ -271,6 +274,36 @@ def appcast(cfg):
 # ---- HTTP ----------------------------------------------------------------------------
 
 
+class DualStackServer(ThreadingHTTPServer):
+    """IPv6 socket that also accepts IPv4 (for HOST=:: or any IPv6 address)."""
+    address_family = socket.AF_INET6
+
+    def server_bind(self):
+        try:
+            self.socket.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
+        except (AttributeError, OSError):
+            pass
+        super().server_bind()
+
+
+def ipv6_available():
+    try:
+        socket.socket(socket.AF_INET6, socket.SOCK_STREAM).close()
+        return True
+    except OSError:
+        return False
+
+
+def make_http_server(host, port, handler):
+    if ":" in host:
+        if ipv6_available():
+            return DualStackServer((host, port), handler)
+        if host == "::":
+            log.warning("IPv6 is not available on this machine; listening on IPv4 only")
+            host = "0.0.0.0"
+    return ThreadingHTTPServer((host, port), handler)
+
+
 class Server:
     def __init__(self, cfg):
         self.cfg = cfg
@@ -364,7 +397,7 @@ class Server:
         return Handler
 
     def serve(self):
-        httpd = ThreadingHTTPServer((self.cfg.host, self.cfg.port), self.handler())
+        httpd = make_http_server(self.cfg.host, self.cfg.port, self.handler())
         log.info("Serving %s on %s:%d (releases in %s; GitHub: %s)", self.cfg.public_url, self.cfg.host,
                  self.cfg.port, self.cfg.releases_dir, self.cfg.repo or "off")
         threading.Thread(target=self.refresh, kwargs={"force": True}, daemon=True).start()

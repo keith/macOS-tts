@@ -108,11 +108,32 @@ updates.example.com {
 }
 ```
 
-A plain `http://` feed URL also works, for a server that's only reachable on
-your own network or over a VPN such as Tailscale. Set `HOST=0.0.0.0` in
-`/etc/speaktext-updates.env` so the server listens on the network; the build
-allows insecure connections to that one host only. The update signature still protects the
-download, but HTTPS is better.
+#### Or: plain HTTP on your home network, e.g. `taco.local`
+
+A server that's only reachable on your own network (or a VPN) can skip HTTPS
+and be addressed by its `.local` name. Here, for a server named `taco`:
+
+1. In `/etc/speaktext-updates.env`, set
+   `PUBLIC_URL=http://taco.local:8080` and `HOST=::`, then
+   `sudo systemctl restart speaktext-updates`.
+2. Make sure the name resolves. Linux machines announce `<hostname>.local`
+   with Avahi; desktop installs usually have it, servers often don't:
+   `sudo apt install avahi-daemon` (Debian/Ubuntu) or
+   `sudo dnf install avahi && sudo systemctl enable --now avahi-daemon` (Fedora).
+   From a Mac, `curl http://taco.local:8080/healthz` should answer.
+3. Open the port if the server has a firewall, e.g. `sudo ufw allow 8080/tcp`.
+4. Set the repository variable `SPARKLE_FEED_URL` to
+   `http://taco.local:8080/appcast.xml`.
+
+The build allows plain HTTP to that one host, and every download is still
+checked against your signing key, so nobody on the network can slip in a
+different app. Away from home the check just fails quietly until you're back.
+
+**The first check asks once:** macOS 15 and later ask before an app connects
+to a device on your network ("SpeakText would like to find and connect to
+devices on your local network"). Click **Allow**. If you clicked Don't Allow,
+turn SpeakText on under **System Settings → Privacy & Security → Local
+Network**.
 
 ### 6. Release as usual
 
@@ -135,7 +156,7 @@ built before the variables were set have no updater.
 | `REFRESH_INTERVAL` | `300` | Seconds between GitHub checks |
 | `INCLUDE_PRERELEASES` | `0` | `1` to also serve pre-releases (versions like `1.4.0-rc.1`) |
 | `KEEP_RELEASES` | `3` | Releases kept on disk and listed |
-| `HOST`, `PORT` | `0.0.0.0`, `8080` | Where to listen |
+| `HOST`, `PORT` | `0.0.0.0`, `8080` | Where to listen. `::` listens over IPv6 and IPv4 |
 
 ## Endpoints
 

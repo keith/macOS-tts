@@ -19,7 +19,9 @@ You need a Mac with Apple Silicon (M1 or newer) running macOS 14 Sonoma or later
 
 ## Updating
 
-Quit SpeakText, then repeat steps 1 to 4 with the new download. Your settings, voices and downloaded models are kept.
+From version 1.4.0, SpeakText updates itself: it downloads new versions in the background and asks **Restart Now** or **Later** when one is ready. If macOS asks whether SpeakText may *find and connect to devices on your local network*, click **Allow**: that's how it reaches the update server. (Clicked Don't Allow? Turn SpeakText on in **System Settings**, **Privacy & Security**, **Local Network**.)
+
+To update by hand, or from a version before 1.4.0, quit SpeakText, then repeat steps 1 to 4 with the new download. Your settings, voices and downloaded models are kept.
 
 ## Using the zip instead
 

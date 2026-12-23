@@ -40,6 +40,8 @@
     <true/>
     <key>SUScheduledCheckInterval</key>
     <integer>3600</integer>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>SpeakText checks for updates on a server on your local network.</string>
     <key>NSMicrophoneUsageDescription</key>
     <string>SpeakText uses audio output for text-to-speech.</string>
 </dict>
