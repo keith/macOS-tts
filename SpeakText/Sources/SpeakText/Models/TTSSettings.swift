@@ -155,7 +155,7 @@ final class TTSSettings {
 
         let engine: TTSEngineKind
         if let engineRaw = UserDefaults.standard.string(forKey: "selectedEngine"),
-           let stored = TTSEngineKind(rawValue: engineRaw) {
+           let stored = TTSEngineKind(rawValue: engineRaw) ?? TTSEngineKind.migrated(from: engineRaw) {
             engine = stored
         } else {
             engine = TTSEngineKind.recommendedDefault

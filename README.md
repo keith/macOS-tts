@@ -76,9 +76,8 @@ SpeakText offers only the models that are the best on Apple Silicon for speed or
 | Model | Quality | Speed | Notes |
 |-------|---------|-------|-------|
 | **Kokoro 82M** — *default* | Excellent | Fastest | ONNX on the CPU. The best naturalness of the small models, the fastest of them on Apple Silicon, and exact word highlighting. |
-| **Pocket TTS** (Kyutai) | Very good | Fast | 100M parameters on the CPU. Starts speaking soonest; 20+ voices. |
-| **Supertonic 3** (Supertone) | Excellent | Fast | ONNX on the CPU, 10 voices, 31 languages. The quality slider sets 5–12 synthesis steps. |
-| **Qwen3-TTS** (MLX) | Excellent | Medium | Alibaba's multilingual model on the GPU via `mlx-audio`. The quality slider picks 0.6B or 1.7B. |
+| **Phonon 31M** (Gradium) | Excellent | Fast | The successor to Kyutai's Pocket TTS, on the CPU. About 200 MB in all; 40+ English voices. |
+| **Libra-TTS** (MLX) | Excellent | Medium | 0.3B multilingual model on the GPU via MLX. 16 languages, picked per sentence. |
 | **KittenTTS 2** (MLX) | Excellent | Medium | 1.7B ternary model on the GPU via MLX. 115 voices, `[emotion]` and `<laugh>` tags. |
 
 Model weights are downloaded from Hugging Face on first use, so the first run of each model is slow.
@@ -90,7 +89,7 @@ Model weights are downloaded from Hugging Face on first use, so the first run of
 - **Repeats are instant.** Each sentence's audio is cached in `~/Library/Caches/SpeakText/audio/` (up to 1 GB, least recently used first), keyed by the engine, voice, settings and text.
 - **Pause and Stop** work at any point. Resume continues from the same spot, and Stop cancels generation.
 
-**Why Kokoro is the default:** on M-series Macs it gives the best quality for the speed. In an [Apple M4 benchmark](https://5uck1ess.github.io/tts-bench/mac-default/speed.html), Kokoro on the CPU ran at 10.0× real time, against 7.8× for Pocket TTS and 4.8× for Supertonic 3. It also has the highest predicted naturalness of the three (UTMOS ≈4.45, per the [small CPU TTS benchmark](https://erogol.com/small_tts_bench/)). An M2 is slower than an M4 but should rank them the same way. Two caveats: Pocket TTS starts speaking much sooner (44 ms vs 749 ms to first audio), and on x86 CPUs Supertonic is the faster one ([benchmark](https://raw.githubusercontent.com/gauravvij/kokoro-tts-vs-supertonic-3-tts/main/results/benchmark_report.md)). SpeakText never runs Supertonic below 5 steps, because at 2 steps quality collapses (UTMOS 1.53).
+**Why Kokoro is the default:** on M-series Macs it gives the best quality for the speed, and it is the only local model with exact word timings for highlighting. In an [Apple M4 benchmark](https://5uck1ess.github.io/tts-bench/mac-default/speed.html), Kokoro on the CPU ran at 10.0× real time. Phonon 31M and Libra-TTS score as natural in SpeakText's own tests (UTMOS 4.5 for their best voices, against 4.48 for Kokoro's Heart), so they are worth trying for a different voice; their highlighting is estimated from the audio.
 
 ## CI and Releases
 

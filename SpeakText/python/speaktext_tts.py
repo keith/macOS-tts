@@ -318,66 +318,61 @@ def generate_kokoro(text, output, speed, voice, models_dir="", **_):
     return _wt_kokoro(text, kokoro.tokenizer, timings) if timings else None
 
 
-POCKET_VOICES = [
-    "alba", "anna", "azelma", "charles", "cosette", "eponine", "eve",
-    "fantine", "george", "jane", "javert", "jean", "marius", "mary",
-    "michael", "paul", "vera", "bill_boerst", "caro_davy",
-    "peter_yearsley", "stuart_bell",
-]
-_POCKET_STATES = {}
+_PHONON_MODEL = "hf://gradium/phonon-31m-en@92741c5b07d085ff840e26fea8ce43110b87852f"
 
 
-def generate_pockettts(text, output, speed, voice, models_dir="", **_):
-    from pocket_tts import TTSModel
+def generate_phonon(text, output, speed, voice, models_dir="", **_):
+    import ptts
 
-    name = _pick_voice(voice, POCKET_VOICES, "alba")
-    with _quiet_stdout():
-        model = _cached_model("pockettts", "default", lambda: (_log("[Pocket TTS] Loading model..."), TTSModel.load_model())[1])
-        if name not in _POCKET_STATES:
-            _log(f"[Pocket TTS] Loading voice {name}...")
-            _POCKET_STATES[name] = model.get_state_for_audio_prompt(name)
-        audio = model.generate_audio(_POCKET_STATES[name], text)
-    _write_wav(output, audio.detach().cpu().numpy(), model.sample_rate)
+    def load():
+        _log("[Phonon] Loading Phonon 31M...")
+        # One thread per core (the default) is slower for a single stream.
+        ptts.set_num_threads(4)
+        return ptts.TTS(_PHONON_MODEL, lang="en")
+
+    tts = _cached_model("phonon", _PHONON_MODEL, load)
+    # Catalog voices are downloaded on first use; an unknown name raises, so
+    # fall back to the recommended voice (e.g. a voice picked for another engine).
+    name = voice if voice and voice != "default" else "Delia"
+    try:
+        pcm = tts.synth(text, voice=name)
+    except Exception as e:
+        if name == "Delia":
+            raise
+        _log(f"[Phonon] Voice {name!r} unavailable ({e}); using Delia.")
+        pcm = tts.synth(text, voice="Delia")
+    _write_wav(output, pcm, tts.sample_rate)
 
 
-SUPERTONIC_VOICES = ["F1", "F2", "F3", "F4", "F5", "M1", "M2", "M3", "M4", "M5"]
-_SUPERTONIC_STYLES = {}
+# The Hugging Face revision of the Libra weights, so an upstream change can't
+# break installs (the package itself is pinned to a commit in the app).
+_LIBRA_REVISION = "a29b9e64155bffd08966f180502ca412cb358c92"
+LIBRA_VOICES = ["nina", "sofia", "aliya", "maya", "omar", "jon", "bob", "sam"]
 
 
-def generate_supertonic(text, output, speed, voice, models_dir="", quality=0.5, **_):
-    from supertonic import TTS
+def generate_libra(text, output, speed, voice, models_dir="", **_):
+    from huggingface_hub import snapshot_download
+    from libra_tts import LibraTTS
+    from libra_tts.api import _default_backend
 
-    name = _pick_voice(voice, SUPERTONIC_VOICES, "F1")
-    # More diffusion steps = better quality. Never go below 5: at 2 steps the
-    # output is badly degraded (UTMOS ~1.5 vs ~4.3 at 5 steps).
-    steps = 5 if quality < 0.33 else (8 if quality < 0.66 else 12)
-    with _quiet_stdout():
-        tts = _cached_model("supertonic", "supertonic-3", lambda: TTS(model="supertonic-3"))
-        if name not in _SUPERTONIC_STYLES:
-            _SUPERTONIC_STYLES[name] = tts.get_voice_style(name)
-        wav, _duration = tts.synthesize(
-            text, voice_style=_SUPERTONIC_STYLES[name], total_steps=steps, speed=speed, lang="en"
+    def load():
+        # MLX (the Apple Silicon GPU) on Macs; ONNX Runtime on the CPU elsewhere.
+        backend = _default_backend()
+        files = ["onnx/*"] if backend == "onnx" else ["model.safetensors", "codec.safetensors"]
+        _log(f"[Libra] Loading Libra-TTS (backend={backend})...")
+        path = snapshot_download(
+            "Ekam/Libra-TTS", revision=_LIBRA_REVISION,
+            allow_patterns=["config.json", "tokenizer.json", "frontend/*"] + files,
         )
-    _write_wav(output, wav, tts.sample_rate)
+        return LibraTTS(path, backend=backend)
 
-
-def generate_qwen3tts(text, output, speed, voice, models_dir="", quality=0.5, **_):
-    import numpy as np
-    from mlx_audio.tts.utils import load_model
-
-    # The quality slider picks the model size: 1.7B at the "Quality" preset, 0.6B otherwise.
-    if quality >= 0.66:
-        model_id = "mlx-community/Qwen3-TTS-12Hz-1.7B-CustomVoice-6bit"
-    else:
-        model_id = "mlx-community/Qwen3-TTS-12Hz-0.6B-CustomVoice-8bit"
-    speaker = _pick_voice(voice, ["Ryan", "Aiden", "Vivian", "Serena"], "Ryan")
     with _quiet_stdout():
-        model = _cached_model("qwen3tts", model_id, lambda: (_log(f"[Qwen3-TTS] Loading {model_id}..."), load_model(model_id))[1])
-        results = list(model.generate_custom_voice(text=text, speaker=speaker, language="auto"))
-    if not results:
-        raise RuntimeError("Qwen3-TTS produced no audio")
-    audio = np.concatenate([np.array(r.audio, dtype=np.float32).reshape(-1) for r in results])
-    _write_wav(output, audio, results[0].sample_rate)
+        tts = _cached_model("libra", _LIBRA_REVISION, load)
+        name = _pick_voice(voice, LIBRA_VOICES, "sam")
+        # Libra speaks each sentence in its own language (by script); the app
+        # already sends one sentence at a time, so no extra gap is added.
+        audio = tts.synthesize(text, voice=name, gap=0.0)
+    _write_wav(output, audio, tts.sample_rate)
 
 
 def generate_kittentts(text, output, speed, voice, models_dir="", **_):
@@ -424,18 +419,16 @@ def generate_selftest(text, output, speed, voice, models_dir="", **_):
 
 GENERATORS = {
     "kokoro": generate_kokoro,
-    "pockettts": generate_pockettts,
-    "supertonic": generate_supertonic,
-    "qwen3tts": generate_qwen3tts,
+    "phonon": generate_phonon,
+    "libra": generate_libra,
     "kittentts": generate_kittentts,
     "selftest": generate_selftest,
 }
 
 MODULES = {
     "kokoro": "kokoro_onnx",
-    "pockettts": "pocket_tts",
-    "supertonic": "supertonic",
-    "qwen3tts": "mlx_audio",
+    "phonon": "ptts",
+    "libra": "libra_tts",
     "kittentts": "kittenml",
     "selftest": "wave",
 }
@@ -577,9 +570,8 @@ def split_chunks(text, max_len=280, min_len=24):
 
 def _cache_key(req, chunk_text, tail):
     model = req.get("model")
-    quality = float(req.get("quality", 0.5))
-    quality_bucket = (0 if quality < 0.33 else (1 if quality < 0.66 else 2)) if model in ("qwen3tts", "supertonic") else 0
-    speed = round(float(req.get("speed", 1.0)), 2) if model in ("kokoro", "supertonic") else 0
+    quality_bucket = 0  # no current engine's output depends on the quality slider
+    speed = round(float(req.get("speed", 1.0)), 2) if model == "kokoro" else 0
     raw = json.dumps(
         [SCRIPT_VERSION, model, req.get("voice", "default"), speed, quality_bucket, chunk_text, tail],
         ensure_ascii=False,

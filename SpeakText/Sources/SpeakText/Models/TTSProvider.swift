@@ -6,19 +6,29 @@ import Foundation
 /// on Apple Silicon, each of which keeps its model loaded in a persistent worker
 /// and streams sentence by sentence. Case order is the order shown in Settings.
 /// Raw values are persisted in UserDefaults, so never change an existing one;
-/// a stored value for a removed engine falls back to `recommendedDefault`.
+/// a stored value for a removed engine maps to its successor (`migrated(from:)`)
+/// or falls back to `recommendedDefault`.
 enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
     case system = "System"
     case kokoro = "Kokoro"
-    case pockettts = "Pocket TTS"
-    case supertonic = "Supertonic"
-    case qwen3tts = "Qwen3-TTS"
+    case phonon = "Phonon"
+    case libra = "Libra"
     case kittentts = "KittenTTS"
+
+    /// The engine that replaced a removed one, for a stored raw value that no
+    /// longer matches a case.
+    static func migrated(from rawValue: String) -> TTSEngineKind? {
+        switch rawValue {
+        case "Pocket TTS": return .phonon  // Phonon is Pocket TTS's successor
+        case "Qwen3-TTS": return .libra    // both multilingual, on the Mac GPU
+        default: return nil                // e.g. Supertonic: the default
+        }
+    }
 
     /// Default engine for new installs. On Apple Silicon, Kokoro is the best
     /// quality-per-second option: in an Apple M4 benchmark it ran ~10x real time
-    /// on the CPU (vs ~4.8x for Supertonic 3 and ~7.8x for Pocket TTS) while
-    /// scoring the highest predicted naturalness (UTMOS ~4.45) of the small models.
+    /// on the CPU, with exact word timings for highlighting. Phonon 31M and
+    /// Libra-TTS score as natural (UTMOS 4.5) but have no exact timings.
     static let recommendedDefault: TTSEngineKind = .kokoro
 
     var id: String { rawValue }
@@ -27,9 +37,8 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .system: return "macOS System (AVSpeech)"
         case .kokoro: return "Kokoro 82M — Recommended"
-        case .pockettts: return "Pocket TTS 100M (Kyutai)"
-        case .supertonic: return "Supertonic 3 (Supertone)"
-        case .qwen3tts: return "Qwen3-TTS (MLX)"
+        case .phonon: return "Phonon 31M (Gradium)"
+        case .libra: return "Libra-TTS 0.3B (MLX)"
         case .kittentts: return "KittenTTS 2 (MLX)"
         }
     }
@@ -40,12 +49,10 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
             return "Built-in macOS neural voices. No setup required. Streams instantly."
         case .kokoro:
             return "82M parameter model. The best quality for its speed on Apple Silicon (ONNX on the CPU), with exact word highlighting."
-        case .pockettts:
-            return "100M parameter TTS by Kyutai. The fastest to start speaking, faster than real time on the CPU, with 20+ built-in voices."
-        case .supertonic:
-            return "Supertone's Supertonic 3, a small on-device model run with ONNX on the CPU. Natural-sounding, 31 languages, 10 voices. The quality slider sets the synthesis steps (5–12)."
-        case .qwen3tts:
-            return "Alibaba's multilingual Qwen3-TTS, run on the Apple Silicon GPU via MLX. The quality slider picks the model: 0.6B below \"Quality\", 1.7B at \"Quality\". Apple Silicon only."
+        case .phonon:
+            return "Gradium's Phonon 31M, the successor to Kyutai's Pocket TTS. Small (about 200 MB in all), fast on the CPU, with 40+ English voices. English only."
+        case .libra:
+            return "Libra-TTS, a 0.3B multilingual model run on the Apple Silicon GPU via MLX. 16 languages, picked per sentence. First run downloads about 1 GB."
         case .kittentts:
             return "KittenTTS 2 by KittenML: 1.7B ternary model, run on the Apple Silicon GPU via MLX. 115 voices and expression tags like [joyful] and <laugh>. First run downloads about 1 GB."
         }
@@ -57,9 +64,8 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .system: return "system"
         case .kokoro: return "kokoro"
-        case .pockettts: return "pockettts"
-        case .supertonic: return "supertonic"
-        case .qwen3tts: return "qwen3tts"
+        case .phonon: return "phonon"
+        case .libra: return "libra"
         case .kittentts: return "kittentts"
         }
     }
@@ -69,13 +75,8 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
     }
 
     /// Name of the engine's Python venv (one per engine, to avoid dependency
-    /// conflicts). Qwen3-TTS keeps the "mlx-audio" venv name it already uses.
-    var venvID: String {
-        switch self {
-        case .qwen3tts: return "mlx-audio"
-        default: return pythonModelID
-        }
-    }
+    /// conflicts).
+    var venvID: String { pythonModelID }
 
     /// Every venv the current engines use; anything else under venvs/ belongs to
     /// a removed engine and is deleted to free disk space.
@@ -89,11 +90,14 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .system: return []
         case .kokoro: return ["kokoro-onnx==0.6.1", "soundfile", "numpy"]
-        // pocket-tts 4.0.1 allows any tokenizers>=0.21, but tokenizers 1.0 removed
-        // Tokenizer.get_vocab_size, which it calls. Keep it below 1.0.
-        case .pockettts: return ["pocket-tts==4.0.1", "tokenizers<1", "numpy", "scipy"]
-        case .supertonic: return ["supertonic==1.3.1", "numpy", "scipy"]
-        case .qwen3tts: return ["mlx-audio==0.6.8", "numpy", "scipy"]
+        // ptts needs only NumPy (the runtime is Rust); the model is pinned in the script.
+        case .phonon: return ["ptts==0.10.0", "numpy"]
+        // Libra is not on PyPI: pin the GitHub commit. It allows any tokenizers>=0.20,
+        // but tokenizers 1.0 removed Tokenizer.encode, which it calls.
+        case .libra: return [
+            "libra-tts @ https://github.com/ekambrar100/Libra-TTS/archive/700cd13010f71a99f0ae8e84910351fcafff9fe7.zip",
+            "tokenizers<1", "numpy",
+        ]
         // kittenml 0.9.8 only requires transformers>=4.55, but with transformers 5.x
         // it returns truncated or silent audio. Keep it on 4.x.
         case .kittentts: return ["kittenml[mlx]==0.9.8", "transformers<5"]
@@ -106,15 +110,15 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
     /// and was scored for naturalness with UTMOS (the predictor behind the
     /// Hugging Face TTS leaderboard), plus Kokoro's own published voice grades.
     /// Kokoro's af_heart is its only grade-A voice and scored highest (4.48;
-    /// the previous default af_bella scored 3.93). For Pocket TTS and
-    /// Supertonic and KittenTTS the defaults tie with the top scorers (within 0.02).
+    /// the previous default af_bella scored 3.93). Phonon's Delia and Libra's Sam
+    /// are among their top scorers (4.51, 4.52) with no misread words; KittenTTS's
+    /// Bella ties its top scorer (within 0.02).
     var recommendedVoice: String {
         switch self {
         case .system: return ""
         case .kokoro: return "af_heart"
-        case .pockettts: return "alba"
-        case .supertonic: return "F1"
-        case .qwen3tts: return "Ryan"
+        case .phonon: return "Delia"
+        case .libra: return "sam"
         case .kittentts: return "Bella"
         }
     }
@@ -140,24 +144,41 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
             ("bm_fable", "Fable (UK, male)"),
             ("af_nicole", "Nicole (US, female, soft/whispery)"),
         ]
-        case .pockettts: return [
-            "alba", "jane", "mary", "eponine", "cosette", "caro_davy",
-            "bill_boerst", "anna", "michael", "vera", "eve", "fantine",
-            "charles", "peter_yearsley", "george", "jean", "paul", "azelma",
-        ].map { id in
-            (id: id, label: id.split(separator: "_").map { $0.capitalized }.joined(separator: " "))
-        }
-        case .supertonic: return [
-            ("F1", "F1 (female)"), ("F3", "F3 (female)"), ("M4", "M4 (male)"),
-            ("M1", "M1 (male)"), ("F4", "F4 (female)"), ("M3", "M3 (male)"),
-            ("F5", "F5 (female)"), ("M5", "M5 (male)"), ("F2", "F2 (female)"),
-            ("M2", "M2 (male)"),
+        // The 42 English voices of Phonon's catalog were scored; these scored
+        // 4.44 or higher. Descriptions are shortened from Gradium's own.
+        case .phonon: return [
+            ("Delia", "Delia (low, grounded)"),
+            ("Zoey", "Zoey (US, playful, upbeat)"),
+            ("Preston", "Preston (focused, crisp)"),
+            ("Trevor", "Trevor (resonant, buoyant)"),
+            ("Hadley", "Hadley (even-toned, kind)"),
+            ("Pippa", "Pippa (UK, confident, upbeat)"),
+            ("Harper", "Harper (US, friendly)"),
+            ("Easton", "Easton (punchy)"),
+            ("Brooklyn", "Brooklyn (US, warm, young)"),
+            ("Marlowe", "Marlowe (US, bubbly)"),
+            ("Sterling", "Sterling (US, theatrical)"),
+            ("Micah", "Micah (high energy)"),
+            ("Imogen", "Imogen (UK, bubbly)"),
+            ("Everly", "Everly (soft, relaxed)"),
+            ("Toby", "Toby (UK, brisk)"),
+            ("Tilly", "Tilly (UK, bright)"),
+            ("Maeve", "Maeve (UK, brisk)"),
+            ("Teddy", "Teddy (sparky)"),
+            ("Reuben", "Reuben (UK, upbeat)"),
+            ("Hugh", "Hugh (soft, airy)"),
+            ("Sir Bramwell", "Sir Bramwell (pompous knight)"),
+            ("The Snow Queen", "The Snow Queen (cool, regal)"),
+            ("Fennick the Young Elf", "Fennick (child, elf)"),
         ]
-        case .qwen3tts: return [
-            ("Ryan", "Ryan (male, native English)"),
-            ("Aiden", "Aiden (male, native English)"),
-            ("Vivian", "Vivian (female, native Chinese)"),
-            ("Serena", "Serena (female, native Chinese)"),
+        // All 8 voices were scored; the two below 4.3 (Omar, Bob) are left out.
+        case .libra: return [
+            ("sam", "Sam (male)"),
+            ("aliya", "Aliya (female)"),
+            ("nina", "Nina (female)"),
+            ("maya", "Maya (female)"),
+            ("jon", "Jon (male)"),
+            ("sofia", "Sofia (female)"),
         ]
         // All 38 English voices were scored; these 30 scored 4.43 or higher
         // (Bella 4.56, top Dante 4.57). Character notes are KittenTTS's own.

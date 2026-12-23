@@ -4,6 +4,13 @@ Each release's notes. The release workflow puts the notes for the version
 being released on its GitHub release page and in the "Read Me.txt" inside the
 download, and refuses to release a version that has no section here.
 
+## 1.3.0
+
+- **New engine: Phonon 31M** (Gradium), replacing Pocket TTS. It's Pocket TTS's successor, sounds as natural as Kokoro in SpeakText's tests, offers 23 of its best English voices (Delia is the default), and installs in about 200 MB with no PyTorch, so it starts quickly and is much less likely to break when other packages update.
+- **New engine: Libra-TTS**, replacing Qwen3-TTS. A multilingual model (16 languages, chosen per sentence) that runs on the Mac's GPU, scored as natural as Kokoro with no misread words, and uses about half the memory of Qwen3-TTS. Its first use downloads about 1 GB.
+- **Removed: Supertonic 3.** It was the slowest CPU engine on Macs and is no longer updated.
+- If you used Pocket TTS you're switched to Phonon, and Qwen3-TTS users to Libra-TTS; Supertonic users go back to Kokoro. The removed engines' installs are deleted to free disk space.
+
 ## 1.2.2
 
 - **Fixed: Pocket TTS stopped working** with an error about `get_vocab_size`. A new release of one of its dependencies (tokenizers 1.0) broke it; SpeakText now installs a compatible version. Existing installs repair themselves the next time you use Pocket TTS.
