@@ -3,7 +3,7 @@ import SwiftUI
 @main
 struct SpeakTextApp: App {
     @State private var showSettings = false
-    @State private var engine = SpeechEngine()
+    @State private var engine: SpeechEngine
     @State private var hotKeyManager = GlobalHotKeyManager()
     @State private var updater = AppUpdater.shared
 
@@ -15,6 +15,20 @@ struct SpeakTextApp: App {
             SelfTest.run()
         }
         PythonEnvironment.shared.prepare()
+
+        let speech = SpeechEngine()
+        _engine = State(initialValue: speech)
+        // Started here, not when the window appears: a launch can restore no
+        // windows at all, and updates must still be checked.
+        // Paused counts as busy too: don't interrupt someone mid-text.
+        let updates = AppUpdater.shared
+        updates.isBusy = {
+            switch speech.state {
+            case .generating, .speaking, .paused: return true
+            case .idle, .error: return false
+            }
+        }
+        updates.start()
     }
 
     var body: some Scene {
@@ -43,15 +57,6 @@ struct SpeakTextApp: App {
                         engine: engine,
                         settings: TTSSettings.shared
                     )
-                    let speech = engine
-                    // Paused counts as busy too: don't interrupt someone mid-text.
-                    updater.isBusy = {
-                        switch speech.state {
-                        case .generating, .speaking, .paused: return true
-                        case .idle, .error: return false
-                        }
-                    }
-                    updater.start()
                 }
         }
         .windowStyle(.titleBar)
