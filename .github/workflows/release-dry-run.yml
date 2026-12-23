@@ -51,6 +51,19 @@ jobs:
           name: SpeakText-dry-run
           path: dist
 
+      # Exercises the update manifest path with a throwaway key (real releases
+      # use the SPARKLE_PRIVATE_KEY secret).
+      - name: Sign update (throwaway key)
+        env:
+          VERSION: 0.0.0-dryrun.${{ github.run_number }}
+          BUILD: ${{ needs.build.outputs.build-number }}
+        run: |
+          python3 -m venv /tmp/sign && /tmp/sign/bin/pip install --quiet cryptography
+          export SPARKLE_PRIVATE_KEY="$(/tmp/sign/bin/python -c 'import base64; from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey as K; print(base64.b64encode(K.generate().private_bytes_raw()).decode())')"
+          python3 .github/scripts/release_notes.py notes "$VERSION" --fallback-latest > update-notes.md
+          /tmp/sign/bin/python .github/scripts/sparkle_manifest.py --dmg dist/SpeakText.dmg \
+            --version "$VERSION" --build "$BUILD" --notes-file update-notes.md --out dist/SpeakText-update.json
+
       - name: Dry-run release
         env:
           GH_TOKEN: ${{ github.token }}

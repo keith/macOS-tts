@@ -72,6 +72,19 @@ for RESOURCE_BUNDLE in "$PRODUCTS_DIR"/*.bundle; do
 done
 shopt -u nullglob
 
+# Embed Sparkle (automatic updates). The executable looks for frameworks in
+# Contents/Frameworks through this rpath.
+SPARKLE_FRAMEWORK="$(find "$PRODUCTS_DIR" -maxdepth 2 -name Sparkle.framework -type d | head -1)"
+if [[ -z "$SPARKLE_FRAMEWORK" ]]; then
+    echo "ERROR: Sparkle.framework not found under $PRODUCTS_DIR"
+    exit 1
+fi
+mkdir -p "$CONTENTS/Frameworks"
+ditto "$SPARKLE_FRAMEWORK" "$CONTENTS/Frameworks/Sparkle.framework"
+if ! otool -l "$MACOS_DIR/$APP_NAME" | grep -q "@executable_path/../Frameworks"; then
+    install_name_tool -add_rpath "@executable_path/../Frameworks" "$MACOS_DIR/$APP_NAME"
+fi
+
 # Copy Info.plist, optionally stamping the version (used by CI/release builds)
 cp "$SCRIPT_DIR/Info.plist" "$CONTENTS/Info.plist"
 if [[ -n "${SPEAKTEXT_VERSION:-}" ]]; then
@@ -80,6 +93,10 @@ fi
 if [[ -n "${SPEAKTEXT_BUILD_NUMBER:-}" ]]; then
     /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $SPEAKTEXT_BUILD_NUMBER" "$CONTENTS/Info.plist"
 fi
+# Automatic updates: on only when both are set (CI uses the repository's
+# SPARKLE_FEED_URL and SPARKLE_PUBLIC_KEY variables).
+"$SCRIPT_DIR/scripts/configure_updates.sh" "$CONTENTS/Info.plist" \
+    "${SPEAKTEXT_FEED_URL:-}" "${SPEAKTEXT_ED_PUBLIC_KEY:-}"
 
 # ── 3. Vendor uv ─────────────────────────────────────────────────────────────
 UV_BINARY="$RESOURCES/uv"

@@ -1,0 +1,25 @@
+# systemd unit, if you'd rather not use Docker:
+#   sudo cp speaktext_update_server.py /opt/speaktext-updates/
+#   sudo cp speaktext-updates.service /etc/systemd/system/
+#   sudo systemctl edit speaktext-updates   # set GITHUB_TOKEN etc. (see below)
+#   sudo systemctl enable --now speaktext-updates
+[Unit]
+Description=SpeakText update server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+DynamicUser=yes
+StateDirectory=speaktext-updates
+Environment=DATA_DIR=/var/lib/speaktext-updates
+Environment=HOST=127.0.0.1
+Environment=PORT=8080
+Environment=PUBLIC_URL=https://updates.example.com
+Environment=GITHUB_REPOSITORY=keith/macOS-tts
+# Keep the token out of this file: put it in an override or EnvironmentFile.
+EnvironmentFile=-/etc/speaktext-updates.env
+ExecStart=/usr/bin/python3 /opt/speaktext-updates/speaktext_update_server.py
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

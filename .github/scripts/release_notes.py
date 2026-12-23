@@ -4,6 +4,7 @@
     release_notes.py check VERSION              exit 1 if CHANGELOG.md has no section for VERSION
     release_notes.py markdown VERSION [--fallback-latest]   notes for the GitHub release page
     release_notes.py text VERSION [--fallback-latest]       plain-text "Read Me.txt" for the download
+    release_notes.py notes VERSION                          just the changelog section (for automatic updates)
 
 --fallback-latest uses the newest changelog section when VERSION has none
 (for CI and dry-run builds, whose versions are not real releases).
@@ -94,12 +95,14 @@ def text(version, fallback):
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     fallback = "--fallback-latest" in sys.argv
-    if len(args) != 2 or args[0] not in ("check", "markdown", "text"):
+    if len(args) != 2 or args[0] not in ("check", "markdown", "text", "notes"):
         sys.exit(__doc__)
     command, version = args[0], args[1].removeprefix("v")
     if command == "check":
         v, _ = notes_for(version, False)
         print(f"CHANGELOG.md has notes for {v}")
+    elif command == "notes":
+        sys.stdout.write(notes_for(version, fallback)[1] + "\n")
     elif command == "markdown":
         sys.stdout.write(markdown(version, fallback))
     else:

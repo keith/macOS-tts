@@ -25,6 +25,10 @@ cd "$ASSETS"
 for f in "${FILES[@]}"; do
     test -s "$f" || { echo "::error::missing release asset $f"; exit 1; }
 done
+# The automatic-update manifest (signed dmg details), when update signing is set up.
+if [[ -s SpeakText-update.json ]]; then
+    FILES+=(SpeakText-update.json)
+fi
 sha256sum "${FILES[@]}" > SHA256SUMS
 cat SHA256SUMS
 
@@ -62,6 +66,16 @@ unzip -l "$WORK/dl/SpeakText.zip" | grep -q 'Read Me.txt$' \
     || { echo "::error::SpeakText.zip does not contain Read Me.txt"; exit 1; }
 unzip -l "$WORK/dl/SpeakText.zip" | grep -q 'SpeakText.app/Contents/MacOS/SpeakText$' \
     || { echo "::error::SpeakText.zip does not contain the app binary"; exit 1; }
+if [[ -s "$WORK/dl/SpeakText-update.json" ]]; then
+    python3 - "$WORK/dl" <<'PY' || { echo "::error::SpeakText-update.json doesn't match SpeakText.dmg"; exit 1; }
+import hashlib, json, os, sys
+d = sys.argv[1]
+m = json.load(open(os.path.join(d, "SpeakText-update.json")))
+data = open(os.path.join(d, "SpeakText.dmg"), "rb").read()
+assert m["length"] == len(data) and m["sha256"] == hashlib.sha256(data).hexdigest()
+print(f"Update manifest matches SpeakText.dmg (version {m['version']}, build {m['build']})")
+PY
+fi
 echo "Downloads verified: ${FILES[*]}"
 
 if [[ "$MODE" == publish ]]; then

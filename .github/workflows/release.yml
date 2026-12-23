@@ -87,6 +87,7 @@ jobs:
             CHANGELOG.md
             docs
             .github/scripts
+            SpeakText/Info.plist
 
       - uses: actions/download-artifact@v8
         with:
@@ -96,6 +97,30 @@ jobs:
       # For a manual run the tag does not exist yet: the draft targets this
       # commit, and GitHub creates the tag when the draft is published. Tags
       # created with the workflow token do not re-trigger this workflow.
+      # Sign the dmg for automatic updates and describe it for the update server.
+      # Skipped (with a warning) until the SPARKLE_PRIVATE_KEY secret is set.
+      - name: Sign update
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+          SPARKLE_PUBLIC_KEY: ${{ vars.SPARKLE_PUBLIC_KEY }}
+          VERSION: ${{ needs.version.outputs.version }}
+          BUILD: ${{ needs.build.outputs.build-number }}
+        run: |
+          if [[ -z "$SPARKLE_PRIVATE_KEY" ]]; then
+            echo "::warning::SPARKLE_PRIVATE_KEY is not set, so this release can't be installed by automatic updates. See update-server/README.md."
+            exit 0
+          fi
+          if [[ -z "$SPARKLE_PUBLIC_KEY" ]]; then
+            echo "::error::SPARKLE_PRIVATE_KEY is set but the SPARKLE_PUBLIC_KEY variable isn't, so the app can't verify updates."
+            exit 1
+          fi
+          python3 -m venv /tmp/sign && /tmp/sign/bin/pip install --quiet cryptography
+          python3 .github/scripts/release_notes.py notes "$VERSION" > update-notes.md
+          MIN_SYSTEM="$(python3 -c "import plistlib; print(plistlib.load(open('SpeakText/Info.plist','rb'))['LSMinimumSystemVersion'])")"
+          /tmp/sign/bin/python .github/scripts/sparkle_manifest.py \
+            --dmg dist/SpeakText.dmg --version "$VERSION" --build "$BUILD" --min-system "$MIN_SYSTEM" \
+            --public-key "$SPARKLE_PUBLIC_KEY" --notes-file update-notes.md --out dist/SpeakText-update.json
+
       - name: Publish release with downloads
         env:
           GH_TOKEN: ${{ github.token }}

@@ -91,6 +91,10 @@ Model weights are downloaded from Hugging Face on first use, so the first run of
 
 **Why Kokoro is the default:** on M-series Macs it gives the best quality for the speed, and it is the only local model with exact word timings for highlighting. In an [Apple M4 benchmark](https://5uck1ess.github.io/tts-bench/mac-default/speed.html), Kokoro on the CPU ran at 10.0× real time. Phonon 31M and Libra-TTS score as natural in SpeakText's own tests (UTMOS 4.5 for their best voices, against 4.48 for Kokoro's Heart), so they are worth trying for a different voice; their highlighting is estimated from the audio.
 
+## Automatic updates
+
+SpeakText updates itself with [Sparkle](https://sparkle-project.org) from a private update server (`update-server/`). It checks at launch and every hour and downloads updates in the background without asking. Once an update is ready it asks **Restart Now** or **Later**, but never while it's speaking; with Later, the update installs when you quit. **SpeakText → Check for Updates…** checks right away. Builds include the updater only when the repository's `SPARKLE_FEED_URL` and `SPARKLE_PUBLIC_KEY` variables are set; see [update-server/README.md](update-server/README.md) for the one-time setup.
+
 ## CI and Releases
 
 - **CI** (`.github/workflows/ci.yml`) builds and bundles the app on every push and pull request, on a macOS 15 Apple Silicon runner. It checks that the `.dmg` mounts and that both the `.dmg` and `.zip` contain a validly signed app, then attaches them to the run as an artifact.

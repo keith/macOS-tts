@@ -28,6 +28,18 @@
     <true/>
     <key>NSSupportsSuddenTermination</key>
     <false/>
+    <!-- Automatic updates (Sparkle). Checks and downloads are always on, with no
+         permission prompt; the app asks before restarting. SUFeedURL and
+         SUPublicEDKey are added by bundle.sh when configured; without them the
+         updater stays off. -->
+    <key>SUEnableAutomaticChecks</key>
+    <true/>
+    <key>SUAutomaticallyUpdate</key>
+    <true/>
+    <key>SUAllowsAutomaticUpdates</key>
+    <true/>
+    <key>SUScheduledCheckInterval</key>
+    <integer>3600</integer>
     <key>NSMicrophoneUsageDescription</key>
     <string>SpeakText uses audio output for text-to-speech.</string>
 </dict>

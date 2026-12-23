@@ -14,6 +14,10 @@ on:
         description: Name of the uploaded artifact.
         type: string
         default: SpeakText
+    outputs:
+      build-number:
+        description: The build number (CFBundleVersion) stamped into the app.
+        value: ${{ jobs.build.outputs.build-number }}
 
 permissions:
   contents: read
@@ -22,12 +26,26 @@ jobs:
   build:
     name: Build app (macOS arm64)
     runs-on: macos-15
-    timeout-minutes: 30
+    timeout-minutes: 40
+    outputs:
+      build-number: ${{ steps.build-number.outputs.number }}
     defaults:
       run:
         working-directory: SpeakText
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0  # the build number is the commit count
+
+      # Sparkle compares build numbers to decide what's newer, so they must only
+      # grow, whichever workflow builds: the number of commits does that.
+      - name: Build number
+        id: build-number
+        run: |
+          N="$(git rev-list --count HEAD)"
+          echo "number=$N" >> "$GITHUB_OUTPUT"
+          echo "SPEAKTEXT_BUILD_NUMBER=$N" >> "$GITHUB_ENV"
+          echo "Build number $N"
 
       - name: Show toolchain
         run: |
@@ -41,6 +59,9 @@ jobs:
       - name: Python tests (chunking, worker protocol, cache, cancel)
         run: python3 -m unittest discover -s python -v
 
+      - name: Update server tests
+        run: python3 -m unittest discover -s ../update-server -v
+
       - name: Cache SwiftPM
         uses: actions/cache@v6
         with:
@@ -51,7 +72,9 @@ jobs:
       - name: Build and bundle
         env:
           SPEAKTEXT_VERSION: ${{ inputs.version }}
-          SPEAKTEXT_BUILD_NUMBER: ${{ github.run_number }}
+          # Automatic updates are on only when both repository variables are set.
+          SPEAKTEXT_FEED_URL: ${{ vars.SPARKLE_FEED_URL }}
+          SPEAKTEXT_ED_PUBLIC_KEY: ${{ vars.SPARKLE_PUBLIC_KEY }}
         run: ./bundle.sh
 
       - name: Verify bundle
@@ -63,6 +86,10 @@ jobs:
           plutil -lint "$APP/Contents/Info.plist"
           /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' -c 'Print :CFBundleVersion' "$APP/Contents/Info.plist"
           lipo -archs "$APP/Contents/MacOS/SpeakText"
+          test -d "$APP/Contents/Frameworks/Sparkle.framework"
+          otool -l "$APP/Contents/MacOS/SpeakText" | grep -q "@executable_path/../Frameworks"
+          /usr/libexec/PlistBuddy -c 'Print :SUEnableAutomaticChecks' "$APP/Contents/Info.plist" | grep -q true
+          echo "Update feed: $(/usr/libexec/PlistBuddy -c 'Print :SUFeedURL' "$APP/Contents/Info.plist" 2>/dev/null || echo 'none (updates off)')"
           codesign --verify --deep --strict --verbose=2 "$APP"
 
       - name: Package downloads (zip + dmg)
@@ -130,6 +157,10 @@ jobs:
             # perl's alarm to kill the test after 120s if it hangs.
             perl -e 'alarm shift; exec @ARGV' 120 "$APP/Contents/MacOS/SpeakText" --self-test
           done
+
+      - name: Automatic update end-to-end test (local update server)
+        working-directory: .
+        run: .github/scripts/update_e2e_test.sh SpeakText/build/SpeakText.app
 
       - uses: actions/upload-artifact@v7
         with:
