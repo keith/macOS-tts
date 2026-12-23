@@ -23,7 +23,7 @@ final class AppUpdater: NSObject {
     private(set) var readyVersion: String?
 
     /// Whether speech is playing; the restart prompt waits until it isn't.
-    @ObservationIgnored var isBusy: () -> Bool = { false }
+    @ObservationIgnored var isBusy: @MainActor () -> Bool = { false }
 
     @ObservationIgnored private var updater: SPUUpdater?
     @ObservationIgnored private var installNow: (() -> Void)?

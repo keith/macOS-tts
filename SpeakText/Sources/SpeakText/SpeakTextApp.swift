@@ -43,10 +43,10 @@ struct SpeakTextApp: App {
                         engine: engine,
                         settings: TTSSettings.shared
                     )
-                    let engine = engine
+                    let speech = engine
                     // Paused counts as busy too: don't interrupt someone mid-text.
                     updater.isBusy = {
-                        switch engine.state {
+                        switch speech.state {
                         case .generating, .speaking, .paused: return true
                         case .idle, .error: return false
                         }
