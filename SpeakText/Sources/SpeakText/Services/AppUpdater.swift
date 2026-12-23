@@ -44,23 +44,39 @@ final class AppUpdater: NSObject {
         return !feed.isEmpty && !key.isEmpty && Bundle.main.bundleURL.pathExtension == "app"
     }
 
+    /// Logs to stderr and the system log (subsystem com.speaktext.app).
+    nonisolated static func log(_ message: String) {
+        NSLog("SpeakText updater: %@", message)
+        FileHandle.standardError.write(Data("SpeakText updater: \(message)\n".utf8))
+    }
+
     func start() {
-        guard updater == nil, Self.isConfigured else { return }
-        let driver = SPUStandardUserDriver(hostBundle: .main, delegate: nil)
-        let updater = SPUUpdater(hostBundle: .main, applicationBundle: .main, userDriver: driver, delegate: self)
-        do {
-            try updater.start()
-        } catch {
-            NSLog("SpeakText updater failed to start: \(error.localizedDescription)")
+        guard updater == nil else { return }
+        guard Self.isConfigured else {
+            Self.log("off (this build has no update feed or public key)")
             return
         }
+        let driver = SPUStandardUserDriver(hostBundle: .main, delegate: nil)
+        let updater = SPUUpdater(hostBundle: .main, applicationBundle: .main, userDriver: driver, delegate: self)
         // Always on, whatever an older version or `defaults write` stored.
         updater.automaticallyChecksForUpdates = true
         updater.automaticallyDownloadsUpdates = true
+        do {
+            try updater.start()
+        } catch {
+            Self.log("failed to start: \(error.localizedDescription)")
+            return
+        }
         self.updater = updater
         isEnabled = true
-        // Sparkle schedules hourly checks (SUScheduledCheckInterval); also check now.
-        updater.checkForUpdatesInBackground()
+        Self.log("started; feed \(updater.feedURL?.absoluteString ?? "none")")
+        // Sparkle checks on its own when a check is due (hourly, via
+        // SUScheduledCheckInterval). Also check at every launch, once its own
+        // start-up cycle has had a chance to begin.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak updater] in
+            guard let updater, !updater.sessionInProgress else { return }
+            updater.checkForUpdatesInBackground()
+        }
     }
 
     /// "Check for Updates…": a user-initiated check, with Sparkle's own window.
@@ -87,7 +103,7 @@ final class AppUpdater: NSObject {
         readyVersion = version
         installNow = install
         if Self.installWithoutAsking {
-            NSLog("SpeakText update self-test: installing \(version) now")
+            Self.log("self-test: installing \(version) now")
             install()
             return
         }
@@ -156,8 +172,29 @@ extension AppUpdater: SPUUpdaterDelegate {
         return true
     }
 
+    nonisolated func updater(_ updater: SPUUpdater, didFinishLoading appcast: SUAppcast) {
+        Self.log("loaded the appcast (\(appcast.items.count) item(s))")
+    }
+
+    nonisolated func updater(_ updater: SPUUpdater, didFindValidUpdate item: SUAppcastItem) {
+        Self.log("found \(item.displayVersionString) (build \(item.versionString))")
+    }
+
+    nonisolated func updaterDidNotFindUpdate(_ updater: SPUUpdater, error: Error) {
+        Self.log("no update: \((error as NSError).localizedDescription)")
+    }
+
+    nonisolated func updater(_ updater: SPUUpdater, didDownloadUpdate item: SUAppcastItem) {
+        Self.log("downloaded \(item.displayVersionString)")
+    }
+
+    nonisolated func updater(_ updater: SPUUpdater, failedToDownloadUpdate item: SUAppcastItem, error: Error) {
+        Self.log("download of \(item.displayVersionString) failed: \(error.localizedDescription)")
+    }
+
     nonisolated func updater(_ updater: SPUUpdater, didAbortWithError error: Error) {
-        let message = error.localizedDescription
-        NSLog("SpeakText updater: \(message)")
+        let nsError = error as NSError
+        let underlying = (nsError.userInfo[NSUnderlyingErrorKey] as? NSError).map { " (\($0.domain) \($0.code): \($0.localizedDescription))" } ?? ""
+        Self.log("aborted: \(nsError.localizedDescription)\(underlying)")
     }
 }

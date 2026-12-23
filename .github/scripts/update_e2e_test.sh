@@ -29,10 +29,12 @@ fail() {
     echo "::error::$1"
     echo "--- update server log"; cat "$T/server.log" || true
     echo "--- app log"; cat "$T/app.log" || true
-    echo "--- system log (SpeakText, Sparkle, Autoupdate)"
-    log show --last 10m --style compact \
-        --predicate 'process == "SpeakText" OR process == "Autoupdate" OR process == "Updater" OR subsystem == "org.sparkle-project.Sparkle"' \
-        2>/dev/null | tail -150 || true
+    echo "--- the app's update settings"
+    defaults read com.speaktext.app 2>/dev/null | grep -E "SU|Sparkle" || echo "(none)"
+    echo "--- system log: updater, Sparkle and its installer"
+    log show --last 10m --style compact --info --debug \
+        --predicate 'eventMessage CONTAINS[c] "updater" OR eventMessage CONTAINS[c] "sparkle" OR subsystem BEGINSWITH "org.sparkle-project" OR process == "Autoupdate" OR process == "Updater" OR eventMessage CONTAINS "127.0.0.1" OR eventMessage CONTAINS[c] "App Transport"' \
+        2>/dev/null | tail -120 || true
     exit 1
 }
 trap cleanup EXIT
@@ -69,7 +71,9 @@ SPARKLE_PRIVATE_KEY="$PRIVATE_KEY" "$T/venv/bin/python" "$ROOT/.github/scripts/s
     --public-key "$PUBLIC_KEY" --notes-file "$T/notes.md" --out "$RELEASE_DIR/SpeakText-update.json"
 
 echo "== Update server"
-PUBLIC_URL="http://127.0.0.1:$PORT" DATA_DIR="$T/data" HOST=127.0.0.1 PORT=$PORT \
+# GitHub Actions sets GITHUB_REPOSITORY for every job; this server must only
+# serve the local test release.
+GITHUB_REPOSITORY="" PUBLIC_URL="http://127.0.0.1:$PORT" DATA_DIR="$T/data" HOST=127.0.0.1 PORT=$PORT \
     python3 "$ROOT/update-server/speaktext_update_server.py" > "$T/server.log" 2>&1 &
 SERVER_PID=$!
 for _ in $(seq 1 50); do
@@ -87,6 +91,7 @@ for i in $(seq 1 120); do
     fi
     sleep 2
 done
+echo "--- app log"; cat "$T/app.log"
 [[ "$BUILD" == "$NEW_BUILD" ]] || fail "the installed app was not updated within 4 minutes (build is still $BUILD)"
 
 VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$INSTALLED/Contents/Info.plist")"
