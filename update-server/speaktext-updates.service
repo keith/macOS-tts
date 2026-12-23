@@ -1,25 +1,34 @@
-# systemd unit, if you'd rather not use Docker:
-#   sudo cp speaktext_update_server.py /opt/speaktext-updates/
-#   sudo cp speaktext-updates.service /etc/systemd/system/
-#   sudo systemctl edit speaktext-updates   # set GITHUB_TOKEN etc. (see below)
-#   sudo systemctl enable --now speaktext-updates
+# SpeakText update server as a systemd service. Install steps: see README.md.
+# Settings live in /etc/speaktext-updates.env (from speaktext-updates.env.example).
 [Unit]
 Description=SpeakText update server
 After=network-online.target
 Wants=network-online.target
 
 [Service]
+# A throwaway system user with no login; releases are kept in /var/lib/speaktext-updates.
 DynamicUser=yes
 StateDirectory=speaktext-updates
 Environment=DATA_DIR=/var/lib/speaktext-updates
-Environment=HOST=127.0.0.1
-Environment=PORT=8080
-Environment=PUBLIC_URL=https://updates.example.com
-Environment=GITHUB_REPOSITORY=keith/macOS-tts
-# Keep the token out of this file: put it in an override or EnvironmentFile.
-EnvironmentFile=-/etc/speaktext-updates.env
+EnvironmentFile=/etc/speaktext-updates.env
 ExecStart=/usr/bin/python3 /opt/speaktext-updates/speaktext_update_server.py
 Restart=on-failure
+RestartSec=5
+
+# Hardening: the server only needs the network and its own state directory.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
 
 [Install]
 WantedBy=multi-user.target

@@ -67,26 +67,35 @@ their assets.
 
 ### 4. Run the server
 
-With Docker (from this folder):
+On the server machine (Linux with systemd and Python 3.9 or newer; nothing
+else to install), from a copy of this folder:
 
 ```bash
-echo "GITHUB_TOKEN=github_pat_..." > .env
-# Edit PUBLIC_URL in compose.yaml first.
-docker compose up -d --build
-curl http://127.0.0.1:8080/healthz
+sudo install -D -m 644 speaktext_update_server.py /opt/speaktext-updates/speaktext_update_server.py
+sudo install -m 644 speaktext-updates.service /etc/systemd/system/
+sudo install -m 600 speaktext-updates.env.example /etc/speaktext-updates.env
+sudo nano /etc/speaktext-updates.env    # set PUBLIC_URL and GITHUB_TOKEN
+sudo systemctl daemon-reload
+sudo systemctl enable --now speaktext-updates
+curl http://127.0.0.1:8080/healthz      # lists the releases it picked up
+journalctl -u speaktext-updates -f      # its log
 ```
 
-Or with systemd (see `speaktext-updates.service`), or directly:
-
-```bash
-PUBLIC_URL=https://updates.example.com GITHUB_REPOSITORY=keith/macOS-tts \
-GITHUB_TOKEN=github_pat_... DATA_DIR=/var/lib/speaktext-updates \
-python3 speaktext_update_server.py
-```
+The service runs as a throwaway system user that can write only to
+`/var/lib/speaktext-updates`, where it keeps the releases. To update the
+server later, copy the new `speaktext_update_server.py` over the old one and
+run `sudo systemctl restart speaktext-updates`.
 
 `PUBLIC_URL` is the address the app uses. It must match `SPARKLE_FEED_URL`
 without the `/appcast.xml` part, because the download links in the appcast are
 built from it.
+
+To try it without installing anything, run it in a terminal:
+
+```bash
+PUBLIC_URL=https://updates.example.com GITHUB_REPOSITORY=keith/macOS-tts \
+GITHUB_TOKEN=github_pat_... DATA_DIR=./data python3 speaktext_update_server.py
+```
 
 ### 5. Serve it over HTTPS
 
@@ -100,8 +109,9 @@ updates.example.com {
 ```
 
 A plain `http://` feed URL also works, for a server that's only reachable on
-your own network or over a VPN such as Tailscale: the build allows insecure
-connections to that one host only. The update signature still protects the
+your own network or over a VPN such as Tailscale. Set `HOST=0.0.0.0` in
+`/etc/speaktext-updates.env` so the server listens on the network; the build
+allows insecure connections to that one host only. The update signature still protects the
 download, but HTTPS is better.
 
 ### 6. Release as usual
