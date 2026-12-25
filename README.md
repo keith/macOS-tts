@@ -97,13 +97,15 @@ SpeakText updates itself with [Sparkle](https://sparkle-project.org) from a priv
 
 ## CI and Releases
 
-- **CI** (`.github/workflows/ci.yml`) builds and bundles the app on every push and pull request, on a macOS 15 Apple Silicon runner. It checks that the `.dmg` mounts and that both the `.dmg` and `.zip` contain a validly signed app, then attaches them to the run as an artifact.
+- **CI** (`.github/workflows/ci.yml`) is built to spend as few macOS minutes as possible, since GitHub bills them at ten times Linux minutes.
+  - **Every push and pull request:** the Python worker and update server tests, the embedded-script check, and changelog, script and workflow syntax checks, on Linux.
+  - **Only when something that goes into the app changed** (Swift code, `Package.swift`, `bundle.sh`, `Info.plist`, the build scripts): the macOS 15 Apple Silicon build. It checks that every executable is arm64 only, that the `.dmg` mounts, and that both downloads contain a validly signed app that launches and can update itself. Then it attaches them to the run. To build anyway, use Actions → **CI** → **Run workflow**.
 - **Release** (`.github/workflows/release.yml`) publishes a GitHub release whose downloads are `SpeakText.dmg`, `SpeakText.zip` and `SHA256SUMS`. Trigger it either way:
   - **From GitHub:** Actions → **Release** → **Run workflow**. Pick the branch, enter a version such as `1.1.0`, and run. The `v1.1.0` tag is created on that branch's latest commit when the release is published. The run fails up front if the tag already exists.
   - **From git:** `git tag v1.1.0 && git push origin v1.1.0`
 
-  Add a section for the version to [CHANGELOG.md](CHANGELOG.md) first: the release fails without one. Its notes, plus the [install steps](docs/INSTALL.md), appear on the release page and in a "Read Me.txt" inside the dmg and zip. Don't create releases by hand in GitHub's Releases page, because the workflow creates the release itself. The version is stamped into `Info.plist`. Tags with a suffix (e.g. `v1.1.0-beta.1`) are published as pre-releases. The release is created as a draft first, and its downloads are fetched back and checksum-verified before it is published. If verification fails, nothing goes public and the draft is left for inspection.
-- **Release dry run** (`.github/workflows/release-dry-run.yml`) runs the whole release pipeline whenever it changes. It drafts a release, verifies the downloads and deletes the draft, without creating a tag.
+  Add a section for the version to [CHANGELOG.md](CHANGELOG.md) first: the release fails without one. Its notes, plus the [install steps](docs/INSTALL.md), appear on the release page and in a "Read Me.txt" inside the dmg and zip. Don't create releases by hand in GitHub's Releases page, because the workflow creates the release itself. The version is stamped into `Info.plist`. The release is created as a draft first, and its downloads are fetched back and checksum-verified before it is published. If verification fails, nothing goes public and the draft is left for inspection.
+- **Release dry run** (`.github/workflows/release-dry-run.yml`) runs the whole release pipeline, but only when started by hand (Actions → **Release dry run** → **Run workflow**), since it costs a full macOS build. It drafts a release, verifies the downloads and deletes the draft, without creating a tag.
 
 All three share `.github/workflows/build.yml` (and the release ones share `.github/scripts/publish-release.sh`), so what CI tests is what gets released. Builds are arm64 only and ad-hoc signed (not notarized).
 

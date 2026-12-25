@@ -1,5 +1,9 @@
 name: CI
 
+# macOS minutes cost ten times Linux ones, so everything that doesn't need a Mac
+# runs on Linux, and the macOS build only runs when something that goes into
+# the app changed (or when started by hand from the Actions tab).
+
 on:
   push:
     branches: ["**"] # branches only; version tags are built by release.yml
@@ -14,5 +18,58 @@ permissions:
   contents: read
 
 jobs:
+  checks:
+    name: Checks (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      app-changed: ${{ steps.changes.outputs.app }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Did the app change?
+        id: changes
+        env:
+          BEFORE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          # Paths that end up in (or build) the .app. The Python worker is
+          # embedded in Swift (EmbeddedScript.swift), so its edits count there.
+          APP_PATHS=(SpeakText ':(exclude)SpeakText/python' ':(exclude,glob)SpeakText/**/*.md' .github/workflows/build.yml .github/scripts/update_e2e_test.sh)
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]] || ! git cat-file -e "${BEFORE:-0000}^{commit}" 2>/dev/null; then
+            echo "app=true" >> "$GITHUB_OUTPUT"; echo "Building the app (manual run, or no earlier commit to compare)"
+          elif git diff --quiet "$BEFORE" "$GITHUB_SHA" -- "${APP_PATHS[@]}"; then
+            echo "app=false" >> "$GITHUB_OUTPUT"; echo "No app changes since ${BEFORE:0:7}: skipping the macOS build"
+          else
+            echo "app=true" >> "$GITHUB_OUTPUT"; echo "App changes since ${BEFORE:0:7}:"
+            git diff --name-only "$BEFORE" "$GITHUB_SHA" -- "${APP_PATHS[@]}"
+          fi
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+
+      - name: Embedded Python script matches python/speaktext_tts.py
+        working-directory: SpeakText
+        run: python3 scripts/embed_python.py --check
+
+      - name: Python tests (chunking, worker protocol, cache, cancel)
+        working-directory: SpeakText
+        run: python3 -m unittest discover -s python -v
+
+      - name: Update server tests
+        run: pip install --quiet cryptography && python3 -m unittest discover -s update-server -v
+
+      - name: Changelog parses
+        run: python3 .github/scripts/release_notes.py markdown 0 --fallback-latest > /dev/null
+
+      - name: Shell scripts and workflows parse
+        run: |
+          for f in SpeakText/*.sh SpeakText/scripts/*.sh .github/scripts/*.sh; do bash -n "$f"; done
+          python3 -c 'import glob, yaml; [yaml.safe_load(open(f)) for f in glob.glob(".github/workflows/*.yml")]'
+
   build:
+    needs: checks
+    if: needs.checks.outputs.app-changed == 'true'
     uses: ./.github/workflows/build.yml

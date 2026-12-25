@@ -3,19 +3,11 @@
 # mode: it creates a draft release with SpeakText.dmg/.zip, downloads and
 # verifies them, and deletes the draft. No tag is created.
 #
-# Runs whenever the release pipeline changes, and on demand.
+# Only on demand (Actions > Release dry run > Run workflow): it costs a full
+# macOS build, so run it after changing the release pipeline.
 name: Release dry run
 
 on:
-  push:
-    branches: ["**"]
-    paths:
-      - .github/workflows/release.yml
-      - .github/workflows/release-dry-run.yml
-      - .github/workflows/build.yml
-      - .github/scripts/**
-      - SpeakText/bundle.sh
-      - SpeakText/Info.plist
   workflow_dispatch:
 
 concurrency:
