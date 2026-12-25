@@ -36,11 +36,9 @@ def sections():
 
 def notes_for(version, fallback_latest):
     all_sections = sections()
-    # A pre-release such as 1.4.0-rc.1 uses the notes for 1.4.0.
-    for wanted in dict.fromkeys([version, version.split("-", 1)[0]]):
-        for v, body in all_sections:
-            if v == wanted:
-                return v, body
+    for v, body in all_sections:
+        if v == version:
+            return v, body
     if fallback_latest and all_sections:
         return all_sections[0]
     sys.exit(f"CHANGELOG.md has no '## {version}' section. Add release notes for {version} first.")
