@@ -10,3 +10,6 @@ sparkle_private_key.txt
 # Bazel
 /bazel-*
 .bazelrc.user
+.apple-sdk/
+.apple-sdk.tmp.*/
+SpeakText/dist-linux/

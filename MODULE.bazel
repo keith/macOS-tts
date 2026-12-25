@@ -2,8 +2,10 @@
 
     bazel run //SpeakText:SpeakText
 
-The build uses the installed Xcode through apple_support, rules_swift and
-rules_apple. docs/BAZEL.md explains the pieces.
+On a Mac the build uses the installed Xcode through apple_support, rules_swift
+and rules_apple. On Linux it cross-compiles with rules_applecross against
+Apple's macOS SDK (run tools/fetch_apple_sdk.sh first). docs/BAZEL.md explains
+the pieces.
 """
 
 module(name = "speaktext")
@@ -24,8 +26,70 @@ single_version_override(
     patches = [
         # Keeps Sparkle's helper programs executable.
         "//third_party/rules_apple_patches:speaktext_framework_executables.patch",
+        # rules_applecross's, copied from it (Bazel applies module patches
+        # only from the root module). They leave builds on a Mac using Xcode.
+        "//third_party/rules_apple_patches:rules_apple_execution_platform.patch",
+        "//third_party/rules_apple_patches:rules_apple_bundletool_path.patch",
+        "//third_party/rules_apple_patches:rules_apple_no_absolute_tool_paths.patch",
+        "//third_party/rules_apple_patches:rules_apple_codesign_inputs_sdk_tools.patch",
+        "//third_party/rules_apple_patches:rules_apple_alticonstool_missing_icons.patch",
+        "//third_party/rules_apple_patches:rules_apple_xctoolrunner_sorted_listdir.patch",
+        "//third_party/rules_apple_patches:rules_apple_arm64_default.patch",
+        "//third_party/rules_apple_patches:rules_apple_codesign_smartcards_off_mac.patch",
+        "//third_party/rules_apple_patches:rules_apple_app_intents_off_mac.patch",
+        "//third_party/rules_apple_patches:rules_apple_coreml_off_mac.patch",
+        "//third_party/rules_apple_patches:rules_apple_ditto_off_mac.patch",
     ],
     version = "5.3.1",
+)
+
+# ---- Linux cross toolchain ---------------------------------------------------
+# Fetched only on Linux: .bazelrc registers these toolchains under
+# `build:linux`, so a Mac never downloads them.
+
+# The host C++ toolchain on Linux, and where the macOS SDK download comes from.
+bazel_dep(name = "llvm", version = "0.8.25")
+
+bazel_dep(name = "rules_applecross", version = "0.0.3")
+git_override(
+    module_name = "rules_applecross",
+    commit = "480e169a1a693aa7e122dc9b07a8e889d42dd90e",
+    remote = "https://github.com/apple-cross-toolchain/rules_applecross.git",
+)
+
+apple_cross_toolchain = use_extension(
+    "@rules_applecross//toolchain:extensions.bzl",
+    "apple_cross_toolchain",
+)
+
+# swift.org's Swift for Linux. It is newer than the Swift that built the SDK
+# (6.3.2), which is what lets it read the SDK's Swift interfaces.
+apple_cross_toolchain.swift(
+    name = "applecross_swift",
+    platform_sha256 = {
+        "ubuntu24.04": "69f7b2b4dbce6090b6c92194b71149a057e16269093b5a9dded38afc4a05094e",
+        "ubuntu24.04-aarch64": "21eacfe571194717d269cc1e0030533bbee6131dfde82cd4f9cfbc2512e354a9",
+    },
+    swift_version = "6.4.0",
+)
+
+# The Apple SDK tree: .apple-sdk/, which tools/fetch_apple_sdk.sh assembles
+# around Apple's macOS SDK from the Command Line Tools package.
+apple_cross_toolchain.configure(
+    name = "apple_cross_toolchain",
+    apple_sdk_path = ".apple-sdk",
+    swift_tools = {
+        "aarch64": "@applecross_swift_ubuntu24.04-aarch64//:tools",
+        "x86_64": "@applecross_swift_ubuntu24.04//:tools",
+    },
+)
+use_repo(apple_cross_toolchain, "apple_cross_toolchain")
+
+# Where rules_apple may bundle: on a Mac with Xcode's tools, on Linux with
+# rules_applecross's.
+register_toolchains(
+    "@rules_applecross//toolchain:apple_bundling_on_macos",
+    "@rules_applecross//toolchain:apple_bundling_on_linux",
 )
 
 # ---- Third-party code and binaries -------------------------------------------

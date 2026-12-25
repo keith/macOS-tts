@@ -3,11 +3,11 @@
 SpeakText is built with [Bazel](https://bazel.build). It replaced the earlier
 build (Swift Package Manager, `xcodebuild` and `bundle.sh`) in December 2026.
 
-**State:** the same build files produce a complete app on Linux, on the
-`applecross-linux-build` branch, which adds a cross-compiling toolchain. The
-build on a Mac, which is what `main` does, has not been run yet: no Mac was
-available when it was written. If it fails there, the error is the thing to
-fix.
+**State:** on Linux (this branch) the build produces a complete app, disk
+image and zip, checked as far as Linux can: architectures, permissions,
+Info.plist and signatures. Nothing built this way has been opened on a Mac
+yet, and neither has the build on a Mac been run: no Mac was available. If
+something fails there, the error is the thing to fix.
 
 ## Building on a Mac
 
@@ -79,7 +79,79 @@ Things that are not obvious:
 
 ## Building on Linux
 
-The `applecross-linux-build` branch adds
-[rules_applecross](https://github.com/apple-cross-toolchain/rules_applecross)
-and builds the same app on Linux, against Apple's macOS SDK from the Command
-Line Tools package. Its copy of this file says how.
+This branch adds
+[rules_applecross](https://github.com/apple-cross-toolchain/rules_applecross),
+which cross-compiles for macOS from Linux: swift.org's Swift compiler, LLVM's
+linker, and clean-room versions of Apple's bundling tools (`codesign`, `dmg`,
+`plutil`, ...). `.bazelrc` switches to it on a Linux host only; a Mac still
+uses Xcode.
+
+```bash
+tools/fetch_apple_sdk.sh             # once: the Apple SDK, into .apple-sdk/
+bazel build //SpeakText:SpeakText    # bazel-bin/SpeakText/SpeakText.zip
+tools/package_linux.sh               # both of the above, plus checks, zip and dmg
+```
+
+Needs [Bazelisk](https://github.com/bazelbuild/bazelisk), `curl`, `tar`,
+`zstd` and `python3`, on x86_64 or arm64 Linux. Measured on an x86_64
+container, 2026-12-25: the SDK takes 15 seconds to fetch, a build from nothing
+about 3 minutes (most of it downloading and compiling Bazel's own tools), and
+a rebuild after a change well under a minute.
+
+`tools/package_linux.sh` writes `SpeakText/dist-linux/SpeakText.zip` and
+`SpeakText.dmg` and fails if the app is not what a release should be: any
+program that is not arm64 only or not executable, a wrong Sparkle framework
+layout, missing strings, wrong version, build number, update key or feed, or
+a signature that rules_applecross's `codesign --verify` rejects. It takes the
+version from `SPEAKTEXT_VERSION`, `SPEAKTEXT_BUILD_NUMBER` and
+`SPEAKTEXT_ED_PUBLIC_KEY`, like the macOS workflow. CI runs it on Linux
+whenever the app changes.
+
+### The Apple SDK
+
+`tools/fetch_apple_sdk.sh` assembles `.apple-sdk/` (untracked, about 900 MB)
+from public downloads, each pinned by SHA-256:
+
+- **Apple's macOS SDK** (26.5), from the Command Line Tools package on
+  Apple's software update server: the same file, URL and checksum that
+  [hermetic-llvm](https://github.com/hermeticbuild/hermetic-llvm) (the `llvm`
+  module) uses for its macOS sysroot, unpacked with hermetic-llvm's `pkgutil`.
+  hermetic-llvm keeps only the C headers and a few frameworks; this keeps the
+  whole SDK, since Swift needs the frameworks' Swift interfaces. The app is
+  compiled and linked against this. It is Apple's software under Apple's
+  license: it is downloaded to your machine and never committed.
+- **The frame around it,** from
+  [apple-sdk-gen](https://github.com/apple-cross-toolchain/apple-sdk-gen):
+  the Xcode.app-shaped layout, compiler runtime libraries, and the settings
+  files of the iOS, tvOS, watchOS and visionOS SDKs, which rules_applecross
+  expects to exist. Nothing is built against those.
+
+apple-sdk-gen's own macOS SDK, generated from Apple's documentation, was
+tried first and cannot compile this app: a file that only imports Foundation
+fails with 1,182 errors inside the SDK's Swift interface (SwiftUI 1,020,
+AppKit 614), and it has no Carbon, which KeyboardShortcuts needs.
+
+Two details the script handles: the SDK's Ruby headers contain a symlink that
+points at its own folder, which Bazel refuses, so it is removed; and the
+platform's Info.plist is set to the SDK's version.
+
+### What is different from a build on a Mac
+
+- The compiler is swift.org's Swift 6.4.0, not Xcode's. It is newer than the
+  Swift that built the SDK (6.3.2), so it can read the SDK's interfaces.
+- Signing, the disk image and the zip are made by rules_applecross's tools,
+  not Apple's `codesign`, `hdiutil` and `ditto`.
+- The app cannot be started, so the self-test and the automatic update test
+  (which the macOS workflow runs) do not run here.
+
+### Notes on the setup
+
+- `third_party/rules_apple_patches/rules_apple_*.patch` are copied from
+  rules_applecross: Bazel only applies module patches kept in the root module.
+  Update them together with the rules_applecross commit in `MODULE.bazel`.
+- KeyboardShortcuts' strings bundle is imported as it is, not compiled: its
+  Arabic file has unescaped quotes, which rules_applecross's `plutil` rejects,
+  and rules_applecross does not pass its tools to rules_apple's `.strings`
+  compile action in the sandbox.
+- After `tools/fetch_apple_sdk.sh` changes `.apple-sdk/`, tell Bazel:
+  `bazel fetch --force --repo=@apple_cross_toolchain`.

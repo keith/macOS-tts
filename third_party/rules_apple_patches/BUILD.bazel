@@ -1,3 +1,8 @@
 # Patches applied to rules_apple (MODULE.bazel, single_version_override).
 # Bazel only applies module patches kept in the root module.
+#
+# speaktext_framework_executables.patch is ours. The rules_apple_*.patch files
+# are copied unchanged from rules_applecross (Apache-2.0), commit
+# 480e169a1a693aa7e122dc9b07a8e889d42dd90e: update them together with that
+# commit in MODULE.bazel.
 exports_files(glob(["*.patch"]))

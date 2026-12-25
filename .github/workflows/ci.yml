@@ -36,7 +36,7 @@ jobs:
         run: |
           # Paths that end up in (or build) the .app. The Python worker is
           # embedded in Swift (EmbeddedScript.swift), so its edits count there.
-          APP_PATHS=(SpeakText ':(exclude)SpeakText/python' ':(exclude,glob)SpeakText/**/*.md' third_party MODULE.bazel MODULE.bazel.lock BUILD.bazel .bazelrc .bazelversion .github/workflows/build.yml .github/scripts/update_e2e_test.sh)
+          APP_PATHS=(SpeakText ':(exclude)SpeakText/python' ':(exclude,glob)SpeakText/**/*.md' third_party tools MODULE.bazel MODULE.bazel.lock BUILD.bazel .bazelrc .bazelversion .github/workflows/build.yml .github/scripts/update_e2e_test.sh)
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]] || ! git cat-file -e "${BEFORE:-0000}^{commit}" 2>/dev/null; then
             echo "app=true" >> "$GITHUB_OUTPUT"; echo "Building the app (manual run, or no earlier commit to compare)"
           elif git diff --quiet "$BEFORE" "$GITHUB_SHA" -- "${APP_PATHS[@]}"; then
@@ -66,10 +66,36 @@ jobs:
 
       - name: Shell scripts and workflows parse
         run: |
-          for f in SpeakText/scripts/*.sh .github/scripts/*.sh; do bash -n "$f"; done
+          for f in SpeakText/scripts/*.sh .github/scripts/*.sh tools/*.sh; do bash -n "$f"; done
           python3 -c 'import glob, yaml; [yaml.safe_load(open(f)) for f in glob.glob(".github/workflows/*.yml")]'
 
-  build:
+  # The same app, cross-compiled on Linux (a tenth of the cost of a Mac). It
+  # checks everything short of running the app; nothing is uploaded or cached.
+  build-linux:
+    name: Build app (Linux, cross-compiled)
     needs: checks
     if: needs.checks.outputs.app-changed == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the build number is the commit count
+
+      - name: Build and package
+        env:
+          SPEAKTEXT_ED_PUBLIC_KEY: ${{ vars.SPARKLE_PUBLIC_KEY }}
+        run: |
+          command -v bazelisk >/dev/null || {
+            curl -fsSL -o /usr/local/bin/bazelisk https://github.com/bazelbuild/bazelisk/releases/download/v1.27.0/bazelisk-linux-amd64
+            chmod +x /usr/local/bin/bazelisk
+          }
+          export SPEAKTEXT_BUILD_NUMBER="$(git rev-list --count HEAD).${{ github.run_number }}"
+          tools/package_linux.sh
+
+  # On this branch the Mac build runs only when started by hand (Actions → CI →
+  # Run workflow): pushes are checked by the Linux build above.
+  build:
+    needs: checks
+    if: github.event_name == 'workflow_dispatch'
     uses: ./.github/workflows/build.yml

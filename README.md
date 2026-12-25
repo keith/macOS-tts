@@ -37,6 +37,8 @@ The zip holds `SpeakText.app`: an Apple Silicon build, ad-hoc signed, with Spark
 unzip -o bazel-bin/SpeakText/SpeakText.zip -d /Applications
 ```
 
+This branch also builds the app on Linux, against Apple's macOS SDK: `tools/package_linux.sh` (see [docs/BAZEL.md](docs/BAZEL.md#building-on-linux)).
+
 A plain build is version 1.0.0 with automatic updates off. Releases set the version, build number and update key with flags; see [docs/BAZEL.md](docs/BAZEL.md), which also covers how the dependencies are set up.
 
 The Python backend lives in `SpeakText/python/speaktext_tts.py` and is embedded into the app. After editing it, regenerate the embedded copy and run its tests (CI checks both):
