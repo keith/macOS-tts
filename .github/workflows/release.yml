@@ -46,7 +46,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           INPUT_VERSION: ${{ inputs.version }}
+          HAS_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY != '' }}
+          SPARKLE_PUBLIC_KEY: ${{ vars.SPARKLE_PUBLIC_KEY }}
         run: |
+          # Every release must be installable by automatic updates: without the
+          # keys the app would have no updater, and installed copies couldn't
+          # move past it. Fail now rather than after the build.
+          if [[ "$HAS_PRIVATE_KEY" != true || -z "$SPARKLE_PUBLIC_KEY" ]]; then
+            echo "::error::The SPARKLE_PRIVATE_KEY secret and SPARKLE_PUBLIC_KEY variable must both be set: run update-server/generate_keys.py (see update-server/README.md)."
+            exit 1
+          fi
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
             VERSION="${INPUT_VERSION#v}"
             # A manual run creates the tag itself, so it must not exist yet.
@@ -106,12 +115,8 @@ jobs:
           VERSION: ${{ needs.version.outputs.version }}
           BUILD: ${{ needs.build.outputs.build-number }}
         run: |
-          if [[ -z "$SPARKLE_PRIVATE_KEY" ]]; then
-            echo "::warning::SPARKLE_PRIVATE_KEY is not set, so this release can't be installed by automatic updates. See update-server/README.md."
-            exit 0
-          fi
-          if [[ -z "$SPARKLE_PUBLIC_KEY" ]]; then
-            echo "::error::SPARKLE_PRIVATE_KEY is set but the SPARKLE_PUBLIC_KEY variable isn't, so the app can't verify updates."
+          if [[ -z "$SPARKLE_PRIVATE_KEY" || -z "$SPARKLE_PUBLIC_KEY" ]]; then
+            echo "::error::SPARKLE_PRIVATE_KEY and SPARKLE_PUBLIC_KEY must both be set (see update-server/README.md)."
             exit 1
           fi
           python3 -m venv /tmp/sign && /tmp/sign/bin/pip install --quiet cryptography

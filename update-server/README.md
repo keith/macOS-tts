@@ -55,9 +55,9 @@ any more, and everyone would have to reinstall by hand once.
 
 ### 2. What the key changes
 
-Builds include the updater only when `SPARKLE_PUBLIC_KEY` is set. Releases are
-signed only when `SPARKLE_PRIVATE_KEY` is set; otherwise the release workflow
-warns and publishes without update support.
+Builds include the updater only when `SPARKLE_PUBLIC_KEY` is set, and each
+release is signed with `SPARKLE_PRIVATE_KEY`. The release workflow refuses to
+run unless both are set, so no release can ship without its updater.
 
 ### 3. Give the server read access to releases
 
