@@ -1,7 +1,9 @@
 #!/bin/bash
 set -euo pipefail
 
-# Stamp the automatic-update public key into an app's Info.plist.
+# Stamp the automatic-update public key into a built app's Info.plist. The
+# build does this itself (stamp.bzl); this is for the update test, which makes
+# copies of one build with different keys and feeds.
 #
 # Usage: configure_updates.sh <Info.plist> <ed25519-public-key> [feed-url]
 #

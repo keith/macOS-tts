@@ -1,0 +1,27 @@
+Keep the executable bit of files inside an imported dynamic framework.
+
+apple_dynamic_framework_import copied every file but the framework's own
+binary as 0644. A macOS framework can carry helper programs: Sparkle has
+Autoupdate, Updater.app and two XPC services, and the updater cannot start
+them when they are not executable.
+
+--- a/tools/imported_dynamic_framework_processor/imported_dynamic_framework_processor.py
++++ b/tools/imported_dynamic_framework_processor/imported_dynamic_framework_processor.py
+@@ -314,7 +314,7 @@
+ 
+     for framework_file in args.framework_file:
+       _copy_framework_file(framework_file,
+-                           executable=False,
++                           executable=os.access(framework_file, os.X_OK),
+                            output_path=args.temp_path)
+   else:
+ 
+@@ -355,7 +355,7 @@
+       else:
+         _copy_framework_file(
+             framework_file,
+-            executable=False,
++            executable=os.access(framework_file, os.X_OK),
+             output_path=args.temp_path)
+ 
+     # Create symbolic link from Current to effective version directory.

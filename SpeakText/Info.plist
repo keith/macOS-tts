@@ -8,10 +8,8 @@
     <string>SpeakText</string>
     <key>CFBundleIdentifier</key>
     <string>com.speaktext.app</string>
-    <key>CFBundleVersion</key>
-    <string>1</string>
-    <key>CFBundleShortVersionString</key>
-    <string>1.0.0</string>
+    <!-- CFBundleShortVersionString, CFBundleVersion and SUPublicEDKey come
+         from the build: see stamp.bzl. -->
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleExecutable</key>
@@ -29,9 +27,8 @@
     <key>NSSupportsSuddenTermination</key>
     <false/>
     <!-- Automatic updates (Sparkle). Checks and downloads are always on, with no
-         permission prompt; the app asks before restarting. SUFeedURL and
-         SUPublicEDKey are added by bundle.sh when configured; without them the
-         updater stays off. -->
+         permission prompt; the app asks before restarting. The build adds
+         SUPublicEDKey when given a key; without it the updater stays off. -->
     <key>SUEnableAutomaticChecks</key>
     <true/>
     <key>SUAutomaticallyUpdate</key>

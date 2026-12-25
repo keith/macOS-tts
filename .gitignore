@@ -1,8 +1,4 @@
 .DS_Store
-.build/
-.swiftpm/
-*.xcodeproj/xcuserdata/
-DerivedData/
 SpeakText/build/
 SpeakText/dist/
 __pycache__/

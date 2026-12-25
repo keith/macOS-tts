@@ -1,5 +1,26 @@
+load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
 load("@build_bazel_rules_apple//apple:macos.bzl", "macos_application")
 load("@rules_swift//swift:swift.bzl", "swift_library")
+load(":stamp.bzl", "stamp_plist")
+
+# Per-build values, set on the command line (see stamp.bzl). Releases set all
+# three; a plain `bazel build` makes version 1.0.0 with automatic updates off.
+string_flag(
+    name = "version",
+    build_setting_default = "1.0.0",
+)
+
+string_flag(
+    name = "build_number",
+    build_setting_default = "1",
+)
+
+string_flag(
+    name = "sparkle_public_key",
+    build_setting_default = "",
+)
+
+stamp_plist(name = "StampInfo")
 
 swift_library(
     name = "SpeakTextLib",
@@ -11,11 +32,17 @@ swift_library(
     ],
 )
 
+# bazel-bin/SpeakText/SpeakText.zip holds SpeakText.app, ad-hoc signed.
+# `bazel run //SpeakText:SpeakText` builds and opens it (on a Mac).
 macos_application(
     name = "SpeakText",
     bundle_id = "com.speaktext.app",
-    infoplists = ["Info.plist"],
+    infoplists = [
+        "Info.plist",
+        ":StampInfo",
+    ],
     minimum_os_version = "14.0",
+    # uv creates each engine's Python environment (Contents/Resources/uv).
     resources = ["@uv_macos_arm64//:uv"],
     visibility = ["//visibility:public"],
     deps = [":SpeakTextLib"],

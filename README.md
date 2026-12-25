@@ -22,30 +22,22 @@ How the highlight is timed depends on the engine:
 - **Kokoro:** exact; the model reports phoneme durations, which are mapped back to words (numbers such as "2026" or "$42.50" become several spoken words).
 - **Other local models:** estimated from the text and the generated audio. Words are weighted by syllables, and sentence and comma breaks are anchored to real pauses in the audio so long passages don't drift. In tests against exact timings, the estimate was off by about 0.16 s on average.
 
-## Building the .app Bundle
+## Building
+
+The app is built with [Bazel](https://bazel.build). You need Xcode (the full app, not only the Command Line Tools) and [Bazelisk](https://github.com/bazelbuild/bazelisk) (`brew install bazelisk`), which downloads the Bazel version named in `.bazelversion`.
 
 ```bash
-cd SpeakText
-./bundle.sh
+bazel run //SpeakText:SpeakText      # build and open the app
+bazel build //SpeakText:SpeakText    # build bazel-bin/SpeakText/SpeakText.zip
 ```
 
-This will:
-1. Build the Swift binary with `xcodebuild` (needs Xcode, not just the Command Line Tools) and copy dependency resource bundles into `Contents/Resources`. Plain `swift build` output would crash on other Macs when Settings opens, because SwiftPM's resource lookup only works on the machine that built it.
-2. Download and vendor the `uv` Python package manager (~15MB, single binary)
-3. Create `build/SpeakText.app` with proper bundle structure
-4. Ad-hoc code sign the bundle
-
-To install:
-```bash
-cp -r SpeakText/build/SpeakText.app /Applications/
-```
-
-### Development (without .app bundle)
+The zip holds `SpeakText.app`: an Apple Silicon build, ad-hoc signed, with Sparkle, the keyboard shortcut strings and the `uv` Python package manager inside. To install it:
 
 ```bash
-cd SpeakText
-swift build && swift run
+unzip -o bazel-bin/SpeakText/SpeakText.zip -d /Applications
 ```
+
+A plain build is version 1.0.0 with automatic updates off. Releases set the version, build number and update key with flags; see [docs/BAZEL.md](docs/BAZEL.md), which also covers how the dependencies are set up.
 
 The Python backend lives in `SpeakText/python/speaktext_tts.py` and is embedded into the app. After editing it, regenerate the embedded copy and run its tests (CI checks both):
 
@@ -53,8 +45,6 @@ The Python backend lives in `SpeakText/python/speaktext_tts.py` and is embedded 
 python3 SpeakText/scripts/embed_python.py
 python3 -m unittest discover -s SpeakText/python
 ```
-
-An experimental [Bazel](docs/BAZEL.md) build is also set up (`bazel build //SpeakText:SpeakText`), with a Linux cross-compile that does not work yet. It has not built the app on a Mac, so `bundle.sh` remains the supported build.
 
 ## How Model Installation Works
 
@@ -102,7 +92,7 @@ SpeakText updates itself with [Sparkle](https://sparkle-project.org) from a priv
 
 - **CI** (`.github/workflows/ci.yml`) is built to spend as few macOS minutes as possible, since GitHub bills them at ten times Linux minutes.
   - **Every push and pull request:** the Python worker and update server tests, the embedded-script check, and changelog, script and workflow syntax checks, on Linux.
-  - **Only when something that goes into the app changed** (Swift code, `Package.swift`, `bundle.sh`, `Info.plist`, the build scripts): the macOS 15 Apple Silicon build. It checks that every executable is arm64 only, that the `.dmg` mounts, and that both downloads contain a validly signed app that launches and can update itself. CI keeps no downloads or caches, to stay within the free Actions storage; get the app from a release. To build anyway, use Actions → **CI** → **Run workflow**.
+  - **Only when something that goes into the app changed** (Swift code, `Info.plist`, the Bazel files, `third_party/`): the macOS 15 Apple Silicon build. It checks that every executable is arm64 only, that the `.dmg` mounts, and that both downloads contain a validly signed app that launches and can update itself. CI keeps no downloads or caches, to stay within the free Actions storage; get the app from a release. To build anyway, use Actions → **CI** → **Run workflow**.
 - **Release** (`.github/workflows/release.yml`) publishes a GitHub release whose downloads are `SpeakText.dmg`, `SpeakText.zip` and `SHA256SUMS`. Trigger it either way:
   - **From GitHub:** Actions → **Release** → **Run workflow**. Pick the branch, enter a version such as `1.1.0`, and run. The `v1.1.0` tag is created on that branch's latest commit when the release is published. The run fails up front if the tag already exists.
   - **From git:** `git tag v1.1.0 && git push origin v1.1.0`

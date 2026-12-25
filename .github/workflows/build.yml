@@ -56,19 +56,35 @@ jobs:
         run: |
           sw_vers
           xcodebuild -version
-          swift --version
+          command -v bazelisk >/dev/null || brew install bazelisk
+          bazelisk version   # the Bazel that .bazelversion names
 
       # Python and update server tests run on Linux in ci.yml (a tenth of
       # the cost); this job is only what needs a Mac.
 
-      # No actions/cache: Actions storage is limited, and caches count.
+      # No actions/cache: Actions storage is limited, and caches count. Bazel
+      # therefore fetches its rules and builds from nothing on every run.
 
-      - name: Build and bundle
+      - name: Build (Bazel)
         env:
           SPEAKTEXT_VERSION: ${{ inputs.version }}
           # Automatic updates are on only when the public key variable is set.
           SPEAKTEXT_ED_PUBLIC_KEY: ${{ vars.SPARKLE_PUBLIC_KEY }}
-        run: ./bundle.sh
+        run: |
+          FLAGS=(--//SpeakText:build_number="$SPEAKTEXT_BUILD_NUMBER")
+          [[ -z "$SPEAKTEXT_VERSION" ]] || FLAGS+=(--//SpeakText:version="$SPEAKTEXT_VERSION")
+          [[ -z "$SPEAKTEXT_ED_PUBLIC_KEY" ]] || FLAGS+=(--//SpeakText:sparkle_public_key="$SPEAKTEXT_ED_PUBLIC_KEY")
+          bazelisk build //SpeakText:SpeakText "${FLAGS[@]}"
+          # Bazel's output is a zip of the signed SpeakText.app.
+          rm -rf build && mkdir build
+          ditto -x -k ../bazel-bin/SpeakText/SpeakText.zip build
+          ls -la build
+          # Bazel signs the app ad hoc. If that signature is ever not valid,
+          # say so and sign it here, so the downloads still are.
+          if ! codesign --verify --deep --strict build/SpeakText.app; then
+            echo "::warning::The app Bazel built did not pass codesign --verify; re-signing it ad hoc"
+            codesign --force --deep --sign - build/SpeakText.app
+          fi
 
       - name: Verify bundle
         run: |
@@ -145,19 +161,13 @@ jobs:
           grep -q "xattr -dr com.apple.quarantine" "$MNT/Read Me.txt"
           echo "zip and dmg both contain a valid SpeakText.app and Read Me.txt"
 
-      - name: Launch smoke test (packaged app, build dir hidden)
+      - name: Launch smoke test (packaged app)
         run: |
-          # SwiftPM's resource accessors fall back to an absolute path inside the
-          # build directory, which exists here but never on a user's Mac. Hide it
-          # so the test sees what a downloaded app sees.
-          mv .build .build.hidden
-          trap 'mv .build.hidden .build' EXIT
-
           UNZIP="$(mktemp -d)"
           ditto -x -k dist/SpeakText.zip "$UNZIP"
           MNT="$(mktemp -d)"
           hdiutil attach dist/SpeakText.dmg -readonly -nobrowse -mountpoint "$MNT"
-          trap 'hdiutil detach "$MNT" -force >/dev/null 2>&1 || true; mv .build.hidden .build' EXIT
+          trap 'hdiutil detach "$MNT" -force >/dev/null 2>&1 || true' EXIT
 
           for APP in "$UNZIP/SpeakText.app" "$MNT/SpeakText.app"; do
             echo "== $APP"

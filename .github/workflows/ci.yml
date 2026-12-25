@@ -36,7 +36,7 @@ jobs:
         run: |
           # Paths that end up in (or build) the .app. The Python worker is
           # embedded in Swift (EmbeddedScript.swift), so its edits count there.
-          APP_PATHS=(SpeakText ':(exclude)SpeakText/python' ':(exclude,glob)SpeakText/**/*.md' ':(exclude)SpeakText/BUILD.bazel' .github/workflows/build.yml .github/scripts/update_e2e_test.sh)
+          APP_PATHS=(SpeakText ':(exclude)SpeakText/python' ':(exclude,glob)SpeakText/**/*.md' third_party MODULE.bazel MODULE.bazel.lock BUILD.bazel .bazelrc .bazelversion .github/workflows/build.yml .github/scripts/update_e2e_test.sh)
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]] || ! git cat-file -e "${BEFORE:-0000}^{commit}" 2>/dev/null; then
             echo "app=true" >> "$GITHUB_OUTPUT"; echo "Building the app (manual run, or no earlier commit to compare)"
           elif git diff --quiet "$BEFORE" "$GITHUB_SHA" -- "${APP_PATHS[@]}"; then
@@ -66,7 +66,7 @@ jobs:
 
       - name: Shell scripts and workflows parse
         run: |
-          for f in SpeakText/*.sh SpeakText/scripts/*.sh .github/scripts/*.sh; do bash -n "$f"; done
+          for f in SpeakText/scripts/*.sh .github/scripts/*.sh; do bash -n "$f"; done
           python3 -c 'import glob, yaml; [yaml.safe_load(open(f)) for f in glob.glob(".github/workflows/*.yml")]'
 
   build:

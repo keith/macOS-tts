@@ -52,12 +52,6 @@ final class PythonEnvironment {
             Bundle.main.executableURL?
                 .deletingLastPathComponent()
                 .appendingPathComponent("uv").path,
-            // SPM dev: next to .build
-            Bundle.main.executableURL?
-                .deletingLastPathComponent()
-                .deletingLastPathComponent()
-                .deletingLastPathComponent()
-                .appendingPathComponent("uv").path,
         ].compactMap { $0 }
 
         if let found = candidates.first(where: { FileManager.default.fileExists(atPath: $0) }) {

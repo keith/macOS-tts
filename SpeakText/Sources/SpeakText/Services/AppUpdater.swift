@@ -10,7 +10,7 @@ import Sparkle
 ///
 /// The feed (`SUFeedURL`, the update server on taco.local) is built into
 /// Info.plist. The updater only runs in builds that also carry `SUPublicEDKey`
-/// (bundle.sh adds it from SPEAKTEXT_ED_PUBLIC_KEY); local builds never check.
+/// (the build adds it: --//SpeakText:sparkle_public_key); local builds never check.
 @MainActor
 @Observable
 final class AppUpdater: NSObject {
