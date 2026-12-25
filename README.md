@@ -77,8 +77,6 @@ SpeakText offers only the models that are the best on Apple Silicon for speed or
 |-------|---------|-------|-------|
 | **Kokoro 82M** — *default* | Excellent | Fastest | ONNX on the CPU. The best naturalness of the small models, the fastest of them on Apple Silicon, and exact word highlighting. |
 | **Phonon 31M** (Gradium) | Excellent | Fast | The successor to Kyutai's Pocket TTS, on the CPU. About 200 MB in all; 40+ English voices. |
-| **Libra-TTS** (MLX) | Excellent | Medium | 0.3B multilingual model on the GPU via MLX. 16 languages, picked per sentence. |
-| **KittenTTS 2** (MLX) | Excellent | Medium | 1.7B ternary model on the GPU via MLX. 115 voices, `[emotion]` and `<laugh>` tags. |
 
 Model weights are downloaded from Hugging Face on first use, so the first run of each model is slow.
 
@@ -89,7 +87,7 @@ Model weights are downloaded from Hugging Face on first use, so the first run of
 - **Repeats are instant.** Each sentence's audio is cached in `~/Library/Caches/SpeakText/audio/` (up to 1 GB, least recently used first), keyed by the engine, voice, settings and text.
 - **Pause and Stop** work at any point. Resume continues from the same spot, and Stop cancels generation.
 
-**Why Kokoro is the default:** on M-series Macs it gives the best quality for the speed, and it is the only local model with exact word timings for highlighting. In an [Apple M4 benchmark](https://5uck1ess.github.io/tts-bench/mac-default/speed.html), Kokoro on the CPU ran at 10.0× real time. Phonon 31M and Libra-TTS score as natural in SpeakText's own tests (UTMOS 4.5 for their best voices, against 4.48 for Kokoro's Heart), so they are worth trying for a different voice; their highlighting is estimated from the audio.
+**Why Kokoro is the default:** on M-series Macs it gives the best quality for the speed, and it is the only local model with exact word timings for highlighting. In an [Apple M4 benchmark](https://5uck1ess.github.io/tts-bench/mac-default/speed.html), Kokoro on the CPU ran at 10.0× real time. Phonon 31M scores as natural in SpeakText's own tests (UTMOS 4.5 for its best voices, against 4.48 for Kokoro's Heart), so it is worth trying for a different voice; its highlighting is estimated from the audio.
 
 ## Automatic updates
 

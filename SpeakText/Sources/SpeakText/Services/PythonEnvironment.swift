@@ -117,6 +117,7 @@ final class PythonEnvironment {
         let leftovers = [
             appSupportDir.appendingPathComponent("tts_generate.py"),
         ] + Self.obsoleteModelFiles.map { modelsDir.appendingPathComponent($0) }
+            + Self.obsoleteHuggingFaceModels.map { Self.huggingFaceHubDir.appendingPathComponent($0) }
         Task.detached(priority: .background) {
             let fm = FileManager.default
             let venvs = (try? fm.contentsOfDirectory(at: venvsDir, includingPropertiesForKeys: nil)) ?? []
@@ -127,6 +128,29 @@ final class PythonEnvironment {
                 try? fm.removeItem(at: file)
             }
         }
+    }
+
+    /// Hugging Face downloads (about 1 GB each) of removed engines' models.
+    /// Only these exact folders are deleted; the rest of the shared cache is
+    /// left alone.
+    private static let obsoleteHuggingFaceModels = [
+        "models--Ekam--Libra-TTS",
+        "models--KittenML--kitten-tts-2",
+    ]
+
+    /// Where huggingface_hub keeps downloads: $HF_HUB_CACHE, $HF_HOME/hub, or
+    /// ~/.cache/huggingface/hub.
+    private static var huggingFaceHubDir: URL {
+        let env = ProcessInfo.processInfo.environment
+        if let hub = env["HF_HUB_CACHE"], !hub.isEmpty {
+            return URL(fileURLWithPath: (hub as NSString).expandingTildeInPath, isDirectory: true)
+        }
+        if let home = env["HF_HOME"], !home.isEmpty {
+            return URL(fileURLWithPath: (home as NSString).expandingTildeInPath, isDirectory: true)
+                .appendingPathComponent("hub", isDirectory: true)
+        }
+        return FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent(".cache/huggingface/hub", isDirectory: true)
     }
 
     /// Model files only used by removed engines.

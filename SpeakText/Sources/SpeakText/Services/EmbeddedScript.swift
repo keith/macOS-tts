@@ -351,55 +351,6 @@ def generate_phonon(text, output, speed, voice, models_dir="", **_):
     _write_wav(output, pcm, tts.sample_rate)
 
 
-# The Hugging Face revision of the Libra weights, so an upstream change can't
-# break installs (the package itself is pinned to a commit in the app).
-_LIBRA_REVISION = "a29b9e64155bffd08966f180502ca412cb358c92"
-LIBRA_VOICES = ["nina", "sofia", "aliya", "maya", "omar", "jon", "bob", "sam"]
-
-
-def generate_libra(text, output, speed, voice, models_dir="", **_):
-    from huggingface_hub import snapshot_download
-    from libra_tts import LibraTTS
-    from libra_tts.api import _default_backend
-
-    def load():
-        # MLX (the Apple Silicon GPU) on Macs; ONNX Runtime on the CPU elsewhere.
-        backend = _default_backend()
-        files = ["onnx/*"] if backend == "onnx" else ["model.safetensors", "codec.safetensors"]
-        _log(f"[Libra] Loading Libra-TTS (backend={backend})...")
-        path = snapshot_download(
-            "Ekam/Libra-TTS", revision=_LIBRA_REVISION,
-            allow_patterns=["config.json", "tokenizer.json", "frontend/*"] + files,
-        )
-        return LibraTTS(path, backend=backend)
-
-    with _quiet_stdout():
-        tts = _cached_model("libra", _LIBRA_REVISION, load)
-        name = _pick_voice(voice, LIBRA_VOICES, "sam")
-        # Libra speaks each sentence in its own language (by script); the app
-        # already sends one sentence at a time, so no extra gap is added.
-        audio = tts.synthesize(text, voice=name, gap=0.0)
-    _write_wav(output, audio, tts.sample_rate)
-
-
-def generate_kittentts(text, output, speed, voice, models_dir="", **_):
-    import platform
-    from kittenml import KittenTTS
-
-    # The MLX backend runs the 1.7B model on the Apple Silicon GPU; PyTorch
-    # on the CPU elsewhere (much slower than real time).
-    on_apple_silicon = sys.platform == "darwin" and platform.machine() == "arm64"
-    backend = "mlx" if on_apple_silicon else None
-    with _quiet_stdout():
-        model = _cached_model(
-            "kittentts", backend,
-            lambda: (_log(f"[KittenTTS] Loading KittenTTS 2 (backend={backend or 'torch'})..."),
-                     KittenTTS("KittenML/kitten-tts-2", backend=backend))[1],
-        )
-        name = _pick_voice(voice, model.available_voices, "Bella")
-        model.generate_to_file(text, output, voice=name)
-
-
 def generate_selftest(text, output, speed, voice, models_dir="", **_):
     """Dependency-free test engine (a tone per word) for the app's CI self-test."""
     import math
@@ -427,16 +378,12 @@ def generate_selftest(text, output, speed, voice, models_dir="", **_):
 GENERATORS = {
     "kokoro": generate_kokoro,
     "phonon": generate_phonon,
-    "libra": generate_libra,
-    "kittentts": generate_kittentts,
     "selftest": generate_selftest,
 }
 
 MODULES = {
     "kokoro": "kokoro_onnx",
     "phonon": "ptts",
-    "libra": "libra_tts",
-    "kittentts": "kittenml",
     "selftest": "wave",
 }
 

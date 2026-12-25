@@ -12,23 +12,20 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
     case system = "System"
     case kokoro = "Kokoro"
     case phonon = "Phonon"
-    case libra = "Libra"
-    case kittentts = "KittenTTS"
 
     /// The engine that replaced a removed one, for a stored raw value that no
     /// longer matches a case.
     static func migrated(from rawValue: String) -> TTSEngineKind? {
         switch rawValue {
         case "Pocket TTS": return .phonon  // Phonon is Pocket TTS's successor
-        case "Qwen3-TTS": return .libra    // both multilingual, on the Mac GPU
-        default: return nil                // e.g. Supertonic: the default
+        default: return nil                // e.g. Libra, KittenTTS: the default
         }
     }
 
     /// Default engine for new installs. On Apple Silicon, Kokoro is the best
     /// quality-per-second option: in an Apple M4 benchmark it ran ~10x real time
-    /// on the CPU, with exact word timings for highlighting. Phonon 31M and
-    /// Libra-TTS score as natural (UTMOS 4.5) but have no exact timings.
+    /// on the CPU, with exact word timings for highlighting. Phonon 31M scores as
+    /// natural (UTMOS 4.5) but has no exact timings.
     static let recommendedDefault: TTSEngineKind = .kokoro
 
     var id: String { rawValue }
@@ -38,8 +35,6 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
         case .system: return "macOS System (AVSpeech)"
         case .kokoro: return "Kokoro 82M — Recommended"
         case .phonon: return "Phonon 31M (Gradium)"
-        case .libra: return "Libra-TTS 0.3B (MLX)"
-        case .kittentts: return "KittenTTS 2 (MLX)"
         }
     }
 
@@ -51,10 +46,6 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
             return "82M parameter model. The best quality for its speed on Apple Silicon (ONNX on the CPU), with exact word highlighting."
         case .phonon:
             return "Gradium's Phonon 31M, the successor to Kyutai's Pocket TTS. Small (about 200 MB in all), fast on the CPU, with 40+ English voices. English only."
-        case .libra:
-            return "Libra-TTS, a 0.3B multilingual model run on the Apple Silicon GPU via MLX. 16 languages, picked per sentence. First run downloads about 1 GB."
-        case .kittentts:
-            return "KittenTTS 2 by KittenML: 1.7B ternary model, run on the Apple Silicon GPU via MLX. 115 voices and expression tags like [joyful] and <laugh>. First run downloads about 1 GB."
         }
     }
 
@@ -65,8 +56,6 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
         case .system: return "system"
         case .kokoro: return "kokoro"
         case .phonon: return "phonon"
-        case .libra: return "libra"
-        case .kittentts: return "kittentts"
         }
     }
 
@@ -92,15 +81,6 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
         case .kokoro: return ["kokoro-onnx==0.6.1", "soundfile", "numpy"]
         // ptts needs only NumPy (the runtime is Rust); the model is pinned in the script.
         case .phonon: return ["ptts==0.10.0", "numpy"]
-        // Libra is not on PyPI: pin the GitHub commit. It allows any tokenizers>=0.20,
-        // but tokenizers 1.0 removed Tokenizer.encode, which it calls.
-        case .libra: return [
-            "libra-tts @ https://github.com/ekambrar100/Libra-TTS/archive/700cd13010f71a99f0ae8e84910351fcafff9fe7.zip",
-            "tokenizers<1", "numpy",
-        ]
-        // kittenml 0.9.8 only requires transformers>=4.55, but with transformers 5.x
-        // it returns truncated or silent audio. Keep it on 4.x.
-        case .kittentts: return ["kittenml[mlx]==0.9.8", "transformers<5"]
         }
     }
 
@@ -110,16 +90,13 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
     /// and was scored for naturalness with UTMOS (the predictor behind the
     /// Hugging Face TTS leaderboard), plus Kokoro's own published voice grades.
     /// Kokoro's af_heart is its only grade-A voice and scored highest (4.48;
-    /// the previous default af_bella scored 3.93). Phonon's Delia and Libra's Sam
-    /// are among their top scorers (4.51, 4.52) with no misread words; KittenTTS's
-    /// Bella ties its top scorer (within 0.02).
+    /// the previous default af_bella scored 3.93). Phonon's Delia is among its top
+    /// scorers (4.51) with no misread words.
     var recommendedVoice: String {
         switch self {
         case .system: return ""
         case .kokoro: return "af_heart"
         case .phonon: return "Delia"
-        case .libra: return "sam"
-        case .kittentts: return "Bella"
         }
     }
 
@@ -170,49 +147,6 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
             ("Sir Bramwell", "Sir Bramwell (pompous knight)"),
             ("The Snow Queen", "The Snow Queen (cool, regal)"),
             ("Fennick the Young Elf", "Fennick (child, elf)"),
-        ]
-        // All 8 voices were scored; the two below 4.3 (Omar, Bob) are left out.
-        case .libra: return [
-            ("sam", "Sam (male)"),
-            ("aliya", "Aliya (female)"),
-            ("nina", "Nina (female)"),
-            ("maya", "Maya (female)"),
-            ("jon", "Jon (male)"),
-            ("sofia", "Sofia (female)"),
-        ]
-        // All 38 English voices were scored; these 30 scored 4.43 or higher
-        // (Bella 4.56, top Dante 4.57). Character notes are KittenTTS's own.
-        case .kittentts: return [
-            ("Bella", "Bella (female)"),
-            ("Dante", "Dante (male, playful, smooth)"),
-            ("Luna", "Luna (female)"),
-            ("Frank", "Frank (male, gravelly veteran)"),
-            ("Elliot", "Elliot (male, young, somber)"),
-            ("Hugo", "Hugo (male)"),
-            ("Serena", "Serena (female, gentle)"),
-            ("Rosie", "Rosie (female)"),
-            ("Raven", "Raven (female, young, intense)"),
-            ("Bruno", "Bruno (male)"),
-            ("Martha", "Martha (female, radio journalist)"),
-            ("Otis", "Otis (male, deep, rumbling)"),
-            ("Jasper", "Jasper (male)"),
-            ("Marcus", "Marcus (male, smooth radio DJ)"),
-            ("Reginald", "Reginald (male, elderly diplomat)"),
-            ("Claire", "Claire (female, playful professional)"),
-            ("Iris", "Iris (female, hushed)"),
-            ("Vincent", "Vincent (male, hushed)"),
-            ("Eleanor", "Eleanor (female, somber historian)"),
-            ("Julian", "Julian (male, soft, dreamy)"),
-            ("Victor", "Victor (male, older, intense)"),
-            ("Victoria", "Victoria (female, regal narrator)"),
-            ("Diana", "Diana (female, stern officer)"),
-            ("Grace", "Grace (female, soothing)"),
-            ("Maeve", "Maeve (female, warm storyteller)"),
-            ("Walter", "Walter (male, warm grandfather)"),
-            ("Miles", "Miles (male, gentle librarian)"),
-            ("Herbert", "Herbert (male, elderly professor)"),
-            ("Leo", "Leo (male)"),
-            ("Sable", "Sable (female, hushed conspirator)"),
         ]
         }
     }

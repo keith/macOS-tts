@@ -7,6 +7,7 @@ download, and refuses to release a version that has no section here.
 ## 1.4.1
 
 - **Your first automatic update.** If you have 1.4.0, this version should have arrived by itself: SpeakText downloaded it in the background and asked whether to restart.
+- **Libra-TTS and KittenTTS 2 are removed.** If you used one, SpeakText switches back to Kokoro, and their downloaded files (often a few GB) are deleted to free the space. Kokoro, Phonon and the macOS voices remain.
 - SpeakText is now built for Apple Silicon Macs only, through and through: the Intel code that came with the update framework is gone, which makes the download a little smaller.
 
 ## 1.4.0
