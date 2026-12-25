@@ -28,37 +28,36 @@ to the app; it can only hold updates back.
 
 ## One-time setup
 
-### 1. Create the signing key
+### 1. Create the signing key and store it in GitHub
 
-From the repository, on any machine with [uv](https://docs.astral.sh/uv/):
+On any machine with [uv](https://docs.astral.sh/uv/) and a logged-in
+[`gh`](https://cli.github.com/), from the repository:
 
 ```bash
 uv run --with cryptography update-server/generate_keys.py
 ```
 
-This writes `sparkle_private_key.txt`, prints the public key, and prints the
-commands for step 2. **Back up the private key** somewhere safe, such as a
-password manager. Without it, installed copies can't be updated automatically
-any more, and everyone would have to reinstall by hand once.
-
-### 2. Configure the repository
-
-Under **Settings → Secrets and variables → Actions**, or with `gh`:
+It writes the private key to `~/sparkle_private_key.txt` (readable only by
+you; pass another path as an argument), prints the public key, and asks
+before storing them in the repository with `gh`:
 
 | Name | Kind | Value |
 |---|---|---|
-| `SPARKLE_PRIVATE_KEY` | Secret | Contents of `sparkle_private_key.txt` |
-| `SPARKLE_PUBLIC_KEY` | Variable | The public key printed in step 1 |
+| `SPARKLE_PRIVATE_KEY` | Secret | The private key (signs each release) |
+| `SPARKLE_PUBLIC_KEY` | Variable | The public key (built into the app) |
 
-```bash
-gh secret set SPARKLE_PRIVATE_KEY < sparkle_private_key.txt
-gh variable set SPARKLE_PUBLIC_KEY --body '<public key>'
-```
+If you say no, or `gh` isn't set up, it prints the commands to run instead.
+Running it again reuses the key in that file rather than making a new one.
 
-Then delete `sparkle_private_key.txt` from disk once it's backed up. Builds
-include the updater only when the public key variable is set. Releases are signed only
-when the secret is set; otherwise the release workflow warns and publishes
-without update support.
+**Back up the private key** somewhere safe, such as a password manager, then
+delete the file. Without it, installed copies can't be updated automatically
+any more, and everyone would have to reinstall by hand once.
+
+### 2. What the key changes
+
+Builds include the updater only when `SPARKLE_PUBLIC_KEY` is set. Releases are
+signed only when `SPARKLE_PRIVATE_KEY` is set; otherwise the release workflow
+warns and publishes without update support.
 
 ### 3. Give the server read access to releases
 
