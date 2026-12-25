@@ -86,7 +86,15 @@ jobs:
           "$APP/Contents/Resources/uv" --version
           plutil -lint "$APP/Contents/Info.plist"
           /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' -c 'Print :CFBundleVersion' "$APP/Contents/Info.plist"
-          lipo -archs "$APP/Contents/MacOS/SpeakText"
+          # Apple Silicon only: every program and library in the app is arm64
+          # and nothing else (this also covers Sparkle and the bundled uv).
+          BAD=0
+          while IFS= read -r -d '' F; do
+            A="$(lipo -archs "$F" 2>/dev/null)" || continue   # not a Mach-O file
+            [[ "$A" == arm64 ]] || { echo "::error::$F is built for: $A"; BAD=1; }
+          done < <(find "$APP" -type f -print0)
+          [[ $BAD == 0 ]] && echo "All executables are arm64 only"
+          [[ $BAD == 0 ]]
           test -d "$APP/Contents/Frameworks/Sparkle.framework"
           otool -l "$APP/Contents/MacOS/SpeakText" | grep -q "@executable_path/../Frameworks"
           /usr/libexec/PlistBuddy -c 'Print :SUEnableAutomaticChecks' "$APP/Contents/Info.plist" | grep -q true

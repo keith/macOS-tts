@@ -25,7 +25,7 @@ MACOS_DIR="$CONTENTS/MacOS"
 RESOURCES="$CONTENTS/Resources"
 
 UV_VERSION="0.6.6"
-ARCH="$(uname -m)"  # arm64 or x86_64
+ARCH="arm64"  # Apple Silicon only, whichever Mac builds it
 
 echo "=== Building $APP_NAME ($CONFIG, $ARCH) ==="
 
@@ -46,6 +46,7 @@ xcodebuild \
     -configuration "$CONFIG" \
     -destination "platform=macOS,arch=$ARCH" \
     -derivedDataPath "$DERIVED_DATA" \
+    ARCHS="$ARCH" ONLY_ACTIVE_ARCH=NO \
     -quiet \
     build
 
@@ -80,7 +81,7 @@ if [[ -z "$SPARKLE_FRAMEWORK" ]]; then
     exit 1
 fi
 mkdir -p "$CONTENTS/Frameworks"
-ditto "$SPARKLE_FRAMEWORK" "$CONTENTS/Frameworks/Sparkle.framework"
+ditto --arch "$ARCH" "$SPARKLE_FRAMEWORK" "$CONTENTS/Frameworks/Sparkle.framework"
 if ! otool -l "$MACOS_DIR/$APP_NAME" | grep -q "@executable_path/../Frameworks"; then
     install_name_tool -add_rpath "@executable_path/../Frameworks" "$MACOS_DIR/$APP_NAME"
 fi
@@ -103,11 +104,7 @@ UV_BINARY="$RESOURCES/uv"
 if [[ -f "$UV_BINARY" ]]; then
     echo "uv already vendored."
 else
-    if [[ "$ARCH" == "arm64" ]]; then
-        UV_PLATFORM="aarch64-apple-darwin"
-    else
-        UV_PLATFORM="x86_64-apple-darwin"
-    fi
+    UV_PLATFORM="aarch64-apple-darwin"
 
     UV_CACHE="/tmp/speaktext-uv-${UV_VERSION}-${UV_PLATFORM}.tar.gz"
 

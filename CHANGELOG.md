@@ -4,6 +4,11 @@ Each release's notes. The release workflow puts the notes for the version
 being released on its GitHub release page and in the "Read Me.txt" inside the
 download, and refuses to release a version that has no section here.
 
+## 1.4.1
+
+- **Your first automatic update.** If you have 1.4.0, this version should have arrived by itself: SpeakText downloaded it in the background and asked whether to restart.
+- SpeakText is now built for Apple Silicon Macs only, through and through: the Intel code that came with the update framework is gone, which makes the download a little smaller.
+
 ## 1.4.0
 
 - **Automatic updates.** SpeakText now checks for updates when it starts and every hour, and downloads them in the background. When an update is ready it asks whether to restart now or later (never while it's speaking); if you choose Later, the update installs the next time you quit. You can also choose **SpeakText → Check for Updates…**. This is the last version you need to install by hand.
