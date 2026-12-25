@@ -78,7 +78,7 @@ cd ~/dev/keith/macOS-tts/update-server
 cp .env.example .env && chmod 600 .env
 $EDITOR .env                            # set GITHUB_TOKEN
 mkdir -p ~/.config/systemd/user
-cp speaktext-updates.service ~/.config/systemd/user/
+ln -sf "$PWD/speaktext-updates.service" ~/.config/systemd/user/
 systemctl --user daemon-reload
 systemctl --user enable --now speaktext-updates.service
 loginctl enable-linger "$USER"          # keep it running when you're logged out
@@ -87,7 +87,8 @@ journalctl --user -u speaktext-updates -f
 ```
 
 Releases are kept in `update-server/data/` (git ignores it and `.env`). To
-update the server: `git pull`, then `systemctl --user restart speaktext-updates`.
+update the server: `git pull`, then `systemctl --user daemon-reload && systemctl --user restart speaktext-updates`
+(the service file is a symlink into the clone, so a pull updates it too).
 To try it without the service: `python3 speaktext_update_server.py`.
 
 ### 5. Make sure Macs can reach it
