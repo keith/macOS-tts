@@ -30,6 +30,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: write  # to delete the build artifact afterwards
     steps:
       - uses: actions/checkout@v7
         with:
@@ -63,3 +64,13 @@ jobs:
         run: |
           python3 .github/scripts/release_notes.py markdown "$VERSION" --fallback-latest > release-notes.md
           bash .github/scripts/publish-release.sh dry-run "dry-run-${{ github.run_id }}" "$VERSION" dist release-notes.md
+
+      # Free the Actions storage the hand-off used, whether or not this worked.
+      - name: Delete the build artifact
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for id in $(gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts" --jq '.artifacts[].id'); do
+            gh api -X DELETE "repos/${{ github.repository }}/actions/artifacts/$id" && echo "Deleted artifact $id"
+          done

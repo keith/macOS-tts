@@ -1,5 +1,5 @@
 # Reusable build: compiles SpeakText, bundles the .app and uploads it as an
-# artifact. Called by ci.yml when the app changes and by release.yml, so CI
+# artifact for releases (CI builds upload nothing). Called by ci.yml when the app changes and by release.yml, so CI
 # always exercises the exact build that gets released.
 name: Build
 
@@ -11,9 +11,12 @@ on:
         type: string
         default: ""
       artifact-name:
-        description: Name of the uploaded artifact.
+        description: >-
+          Name of the artifact to hand the zip and dmg to a later job (releases
+          only). Empty uploads nothing: Actions storage is limited, so CI builds
+          keep no downloads.
         type: string
-        default: SpeakText
+        default: ""
     outputs:
       build-number:
         description: The build number (CFBundleVersion) stamped into the app.
@@ -58,12 +61,7 @@ jobs:
       # Python and update server tests run on Linux in ci.yml (a tenth of
       # the cost); this job is only what needs a Mac.
 
-      - name: Cache SwiftPM
-        uses: actions/cache@v6
-        with:
-          path: SpeakText/.build
-          key: spm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('SpeakText/Package.swift', 'SpeakText/Package.resolved') }}
-          restore-keys: spm-${{ runner.os }}-${{ runner.arch }}-
+      # No actions/cache: Actions storage is limited, and caches count.
 
       - name: Build and bundle
         env:
@@ -172,9 +170,13 @@ jobs:
         working-directory: .
         run: .github/scripts/update_e2e_test.sh SpeakText/build/SpeakText.app
 
+      # Kept only until the release job (which deletes it) picks it up.
       - uses: actions/upload-artifact@v7
+        if: inputs.artifact-name != ''
         with:
           name: ${{ inputs.artifact-name }}
+          retention-days: 1
+          compression-level: 0  # dmg and zip are already compressed
           path: |
             SpeakText/dist/SpeakText.zip
             SpeakText/dist/SpeakText.dmg
