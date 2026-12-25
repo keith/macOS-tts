@@ -5,6 +5,10 @@ checks this server at launch and every hour, downloads new versions in the
 background without asking, and asks only before restarting. If you choose
 "Later", the update installs the next time you quit.
 
+The app is built to check `http://taco.local:28411/appcast.xml`: this server,
+on port 28411 of the machine named `taco` on the home network. The address is
+fixed in the app (`SpeakText/Info.plist`, `SUFeedURL`) and in the server.
+
 This server is one Python file with no dependencies. When the app asks for
 `/appcast.xml`, the server checks GitHub for new releases (at most every
 `REFRESH_INTERVAL` seconds). It downloads any new release's `SpeakText.dmg`,
@@ -45,16 +49,14 @@ Under **Settings → Secrets and variables → Actions**, or with `gh`:
 |---|---|---|
 | `SPARKLE_PRIVATE_KEY` | Secret | Contents of `sparkle_private_key.txt` |
 | `SPARKLE_PUBLIC_KEY` | Variable | The public key printed in step 1 |
-| `SPARKLE_FEED_URL` | Variable | Your server's appcast URL, e.g. `https://updates.example.com/appcast.xml` |
 
 ```bash
 gh secret set SPARKLE_PRIVATE_KEY < sparkle_private_key.txt
 gh variable set SPARKLE_PUBLIC_KEY --body '<public key>'
-gh variable set SPARKLE_FEED_URL --body 'https://updates.example.com/appcast.xml'
 ```
 
 Then delete `sparkle_private_key.txt` from disk once it's backed up. Builds
-include the updater only when both variables are set. Releases are signed only
+include the updater only when the public key variable is set. Releases are signed only
 when the secret is set; otherwise the release workflow warns and publishes
 without update support.
 
@@ -65,54 +67,41 @@ with access to **only this repository** and the single permission
 **Contents: Read-only**. The server uses it to list releases and download
 their assets.
 
-### 4. Run the server
+### 4. Run the server on taco
 
-The server runs from a clone of this repository as a systemd **user** service
-(Python 3.9 or newer; nothing else to install). It reads its settings from
-`.env` in the repository root; environment variables with the same names win.
+The server runs from the clone at `~/dev/keith/macOS-tts` as a systemd
+**user** service (Python 3.9 or newer; nothing else to install). It reads its
+settings from `update-server/.env`, which only needs the token from step 3.
 
 ```bash
-git clone https://github.com/keith/macOS-tts ~/macOS-tts && cd ~/macOS-tts
+cd ~/dev/keith/macOS-tts/update-server
 cp .env.example .env && chmod 600 .env
-$EDITOR .env                            # set GITHUB_TOKEN; check PUBLIC_URL
+$EDITOR .env                            # set GITHUB_TOKEN
 mkdir -p ~/.config/systemd/user
-cp update-server/speaktext-updates.service ~/.config/systemd/user/
+cp speaktext-updates.service ~/.config/systemd/user/
 systemctl --user daemon-reload
 systemctl --user enable --now speaktext-updates.service
 loginctl enable-linger "$USER"          # keep it running when you're logged out
-curl http://127.0.0.1:8080/healthz      # lists the releases it picked up
+curl http://taco.local:28411/healthz    # lists the releases it picked up
 journalctl --user -u speaktext-updates -f
 ```
 
-The service file expects the clone at `~/macOS-tts`; if it's elsewhere, change
-`ExecStart` and `WorkingDirectory`. Releases are kept in `update-server/data/`
-(git ignores it and `.env`). To update the server: `git pull`, then
-`systemctl --user restart speaktext-updates`. To try it without the service,
-run `python3 update-server/speaktext_update_server.py`.
+Releases are kept in `update-server/data/` (git ignores it and `.env`). To
+update the server: `git pull`, then `systemctl --user restart speaktext-updates`.
+To try it without the service: `python3 speaktext_update_server.py`.
 
-`PUBLIC_URL` is the address the app uses. It must match `SPARKLE_FEED_URL`
-without the `/appcast.xml` part, because the download links in the appcast are
-built from it.
+### 5. Make sure Macs can reach it
 
-### 5. Make it reachable
+1. `taco.local` must resolve: Linux announces `<hostname>.local` with Avahi
+   (`sudo systemctl enable --now avahi-daemon`). From a Mac,
+   `curl http://taco.local:28411/healthz` should answer.
+2. If taco has a firewall, open the port, e.g. `sudo ufw allow 28411/tcp`.
 
-#### On your home network, e.g. `taco.local`
-
-`.env.example` is set up for this: plain HTTP at the server's `.local` name.
-Here, for a server named `taco`:
-
-1. In `.env`: `PUBLIC_URL=http://taco.local:8080` and `HOST=::`. `::` listens
-   over IPv6 and IPv4; Macs often reach `.local` names over IPv6 first.
-2. Make sure the name resolves. Linux announces `<hostname>.local` with Avahi:
-   `sudo systemctl enable --now avahi-daemon` (install `avahi` first if it's
-   missing). From a Mac, `curl http://taco.local:8080/healthz` should answer.
-3. Open the port if the server has a firewall, e.g. `sudo ufw allow 8080/tcp`.
-4. Set the repository variable `SPARKLE_FEED_URL` to
-   `http://taco.local:8080/appcast.xml`.
-
-The build allows plain HTTP to that one host, and every download is still
-checked against your signing key, so nobody on the network can slip in a
-different app. Away from home the check just fails quietly until you're back.
+The server listens over IPv6 and IPv4, since Macs often reach `.local` names
+over IPv6 first. The app allows plain HTTP to `taco.local` only, and every
+download is still checked against your signing key, so nobody on the network
+can slip in a different app. Away from home the check just fails quietly until
+you're back.
 
 **The first check asks once:** macOS 15 and later ask before an app connects
 to a device on your network ("SpeakText would like to find and connect to
@@ -120,46 +109,35 @@ devices on your local network"). Click **Allow**. If you clicked Don't Allow,
 turn SpeakText on under **System Settings → Privacy & Security → Local
 Network**.
 
-#### Or: over HTTPS
-
-Set `HOST=127.0.0.1` and put the server behind a reverse proxy with TLS. For
-example, with [Caddy](https://caddyserver.com/), which gets the certificate
-itself:
-
-```
-updates.example.com {
-    reverse_proxy 127.0.0.1:8080
-}
-```
-
-Then `PUBLIC_URL=https://updates.example.com` and `SPARKLE_FEED_URL` is
-`https://updates.example.com/appcast.xml`.
-
 ### 6. Release as usual
 
 The next release (Actions → **Release** → Run workflow) is signed
 automatically. Installed apps see it the next time they check, within an hour
 or at their next launch. You can force the server to check GitHub now with
-`curl -X POST http://taco.local:8080/refresh`.
+`curl -X POST http://taco.local:28411/refresh`.
 
 **The first build with updates has to be installed by hand once.** Versions
 built before the variables were set have no updater.
 
 ## Configuration
 
-Set in `.env` at the repository root (see `.env.example`) or as environment
-variables, which override `.env`.
+The port (28411) and address (`http://taco.local:28411`) are fixed. Everything
+else is optional apart from the token, set in `update-server/.env` (see
+`.env.example`) or as environment variables, which override `.env`.
 
 | Variable | Default | |
 |---|---|---|
-| `PUBLIC_URL` | (required) | Base URL the app reaches the server at |
-| `DATA_DIR` | `update-server/data` | Where releases are stored; a relative path is relative to the repository root |
-| `GITHUB_REPOSITORY` | (none) | `owner/name` to pick up releases from; empty serves only releases added by hand |
-| `GITHUB_TOKEN` | (none) | Read-only token for that repository |
+| `GITHUB_TOKEN` | (none) | Read-only token for the repository |
+| `GITHUB_REPOSITORY` | `keith/macOS-tts` | `owner/name` to pick up releases from; empty serves only releases added by hand |
+| `DATA_DIR` | `data` | Where releases are stored; a relative path is relative to `update-server/` |
 | `REFRESH_INTERVAL` | `300` | Seconds between GitHub checks |
 | `INCLUDE_PRERELEASES` | `0` | `1` to also serve pre-releases (versions like `1.4.0-rc.1`) |
 | `KEEP_RELEASES` | `3` | Releases kept on disk and listed |
-| `HOST`, `PORT` | `0.0.0.0`, `8080` | Where to listen. `::` listens over IPv6 and IPv4 |
+
+To move the server to another machine or port, change `SUFeedURL` and the
+`taco.local` exception in `SpeakText/Info.plist` and `PORT`/`PUBLIC_URL` in
+`speaktext_update_server.py` (a test checks they match), then install the
+next build by hand once.
 
 ## Endpoints
 

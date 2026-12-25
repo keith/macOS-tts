@@ -72,8 +72,7 @@ jobs:
       - name: Build and bundle
         env:
           SPEAKTEXT_VERSION: ${{ inputs.version }}
-          # Automatic updates are on only when both repository variables are set.
-          SPEAKTEXT_FEED_URL: ${{ vars.SPARKLE_FEED_URL }}
+          # Automatic updates are on only when the public key variable is set.
           SPEAKTEXT_ED_PUBLIC_KEY: ${{ vars.SPARKLE_PUBLIC_KEY }}
         run: ./bundle.sh
 
@@ -91,14 +90,13 @@ jobs:
           /usr/libexec/PlistBuddy -c 'Print :SUEnableAutomaticChecks' "$APP/Contents/Info.plist" | grep -q true
           echo "Update feed: $(/usr/libexec/PlistBuddy -c 'Print :SUFeedURL' "$APP/Contents/Info.plist" 2>/dev/null || echo 'none (updates off)')"
           codesign --verify --deep --strict --verbose=2 "$APP"
-          # A plain-HTTP feed on a .local name (e.g. a home server) must get
-          # App Transport Security's exception for it.
-          cp "$APP/Contents/Info.plist" "$RUNNER_TEMP/feed-test.plist"
-          scripts/configure_updates.sh "$RUNNER_TEMP/feed-test.plist" http://taco.local:8080/appcast.xml dGVzdA==
+          # The built-in feed: the home update server over plain HTTP, which
+          # needs App Transport Security's exception for taco.local.
           PB=/usr/libexec/PlistBuddy
-          $PB -c 'Print :NSAppTransportSecurity:NSAllowsLocalNetworking' "$RUNNER_TEMP/feed-test.plist" | grep -q true
-          $PB -c 'Print :NSAppTransportSecurity:NSExceptionDomains:taco.local:NSExceptionAllowsInsecureHTTPLoads' "$RUNNER_TEMP/feed-test.plist" | grep -q true
-          $PB -c 'Print :NSLocalNetworkUsageDescription' "$RUNNER_TEMP/feed-test.plist" >/dev/null
+          $PB -c 'Print :SUFeedURL' "$APP/Contents/Info.plist" | grep -qx 'http://taco.local:28411/appcast.xml'
+          $PB -c 'Print :NSAppTransportSecurity:NSAllowsLocalNetworking' "$APP/Contents/Info.plist" | grep -q true
+          $PB -c 'Print :NSAppTransportSecurity:NSExceptionDomains:taco.local:NSExceptionAllowsInsecureHTTPLoads' "$APP/Contents/Info.plist" | grep -q true
+          $PB -c 'Print :NSLocalNetworkUsageDescription' "$APP/Contents/Info.plist" >/dev/null
 
       - name: Package downloads (zip + dmg)
         env:

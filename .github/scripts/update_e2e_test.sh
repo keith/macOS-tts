@@ -15,7 +15,7 @@ set -euo pipefail
 APP_SRC="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
 ROOT="$(pwd)"
 T="$(mktemp -d)"
-PORT=8765
+PORT=28411  # the update server's fixed port
 FEED="http://127.0.0.1:$PORT/appcast.xml"
 INSTALLED="$T/installed/SpeakText.app"
 NEW_BUILD=999999
@@ -52,7 +52,7 @@ make_app() {  # <dest .app> <version> <build>
     mkdir -p "$(dirname "$1")"
     ditto "$APP_SRC" "$1"
     /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $2" -c "Set :CFBundleVersion $3" "$1/Contents/Info.plist"
-    "$ROOT/SpeakText/scripts/configure_updates.sh" "$1/Contents/Info.plist" "$FEED" "$PUBLIC_KEY"
+    "$ROOT/SpeakText/scripts/configure_updates.sh" "$1/Contents/Info.plist" "$PUBLIC_KEY" "$FEED"
     codesign --force --deep --sign - "$1"
 }
 
@@ -73,7 +73,7 @@ SPARKLE_PRIVATE_KEY="$PRIVATE_KEY" "$T/venv/bin/python" "$ROOT/.github/scripts/s
 echo "== Update server"
 # GitHub Actions sets GITHUB_REPOSITORY for every job; this server must only
 # serve the local test release.
-GITHUB_REPOSITORY="" PUBLIC_URL="http://127.0.0.1:$PORT" DATA_DIR="$T/data" HOST=127.0.0.1 PORT=$PORT \
+GITHUB_REPOSITORY="" PUBLIC_URL="http://127.0.0.1:$PORT" DATA_DIR="$T/data" \
     python3 "$ROOT/update-server/speaktext_update_server.py" > "$T/server.log" 2>&1 &
 SERVER_PID=$!
 for _ in $(seq 1 50); do

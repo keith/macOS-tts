@@ -8,10 +8,9 @@ import Sparkle
 /// Once an update is downloaded, the user is asked before the app restarts;
 /// if they choose "Later", it installs the next time the app quits.
 ///
-/// The updater only runs in builds that carry both `SUFeedURL` and
-/// `SUPublicEDKey` in Info.plist (bundle.sh adds them from the
-/// SPEAKTEXT_FEED_URL and SPEAKTEXT_ED_PUBLIC_KEY variables); local and
-/// unconfigured builds never check.
+/// The feed (`SUFeedURL`, the update server on taco.local) is built into
+/// Info.plist. The updater only runs in builds that also carry `SUPublicEDKey`
+/// (bundle.sh adds it from SPEAKTEXT_ED_PUBLIC_KEY); local builds never check.
 @MainActor
 @Observable
 final class AppUpdater: NSObject {

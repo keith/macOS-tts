@@ -3,8 +3,8 @@ Description=SpeakText update server
 
 [Service]
 Type=simple
-ExecStart=/usr/bin/python3 %h/macOS-tts/update-server/speaktext_update_server.py
-WorkingDirectory=%h/macOS-tts
+ExecStart=/usr/bin/python3 %h/dev/keith/macOS-tts/update-server/speaktext_update_server.py
+WorkingDirectory=%h/dev/keith/macOS-tts
 UMask=0077
 Restart=always
 RestartSec=5

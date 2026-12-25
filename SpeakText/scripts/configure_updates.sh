@@ -1,43 +1,38 @@
 #!/bin/bash
 set -euo pipefail
 
-# Stamp the automatic-update settings into an app's Info.plist.
+# Stamp the automatic-update public key into an app's Info.plist.
 #
-# Usage: configure_updates.sh <Info.plist> <feed-url> <ed25519-public-key>
+# Usage: configure_updates.sh <Info.plist> <ed25519-public-key> [feed-url]
 #
-# An empty feed URL or key removes them, which turns the updater off. For an
-# http:// feed (a private server without TLS, or CI's local test server), App
-# Transport Security would block the connection, so an exception is added for
-# that host only. Re-sign the app afterwards.
+# The update feed is built in (SUFeedURL in Info.plist: the update server on
+# taco.local). An empty key turns the updater off. A feed URL replaces the
+# built-in one, for CI's local test server; an http:// one gets an App
+# Transport Security exception for its host. Re-sign the app afterwards.
 
 PLIST="$1"
-FEED_URL="${2:-}"
-PUBLIC_KEY="${3:-}"
+PUBLIC_KEY="${2:-}"
+FEED_URL="${3:-}"
 PB=/usr/libexec/PlistBuddy
 
-for KEY in SUFeedURL SUPublicEDKey NSAppTransportSecurity; do
-    "$PB" -c "Delete :$KEY" "$PLIST" >/dev/null 2>&1 || true
-done
+"$PB" -c "Delete :SUPublicEDKey" "$PLIST" >/dev/null 2>&1 || true
 
-if [[ -z "$FEED_URL" || -z "$PUBLIC_KEY" ]]; then
-    echo "  automatic updates: off (no feed URL or public key)"
+if [[ -n "$FEED_URL" ]]; then
+    "$PB" -c "Set :SUFeedURL $FEED_URL" "$PLIST"
+    if [[ "$FEED_URL" == http://* ]]; then
+        HOST="${FEED_URL#http://}"
+        HOST="${HOST%%/*}"
+        HOST="${HOST%%:*}"
+        "$PB" -c "Add :NSAppTransportSecurity:NSExceptionDomains:$HOST dict" "$PLIST" 2>/dev/null || true
+        "$PB" -c "Delete :NSAppTransportSecurity:NSExceptionDomains:$HOST:NSExceptionAllowsInsecureHTTPLoads" "$PLIST" 2>/dev/null || true
+        "$PB" -c "Add :NSAppTransportSecurity:NSExceptionDomains:$HOST:NSExceptionAllowsInsecureHTTPLoads bool true" "$PLIST"
+    fi
+fi
+
+FEED="$("$PB" -c "Print :SUFeedURL" "$PLIST")"
+if [[ -z "$PUBLIC_KEY" ]]; then
+    echo "  automatic updates: off (no public key; feed would be $FEED)"
     exit 0
 fi
-
-"$PB" -c "Add :SUFeedURL string $FEED_URL" "$PLIST"
 "$PB" -c "Add :SUPublicEDKey string $PUBLIC_KEY" "$PLIST"
-
-if [[ "$FEED_URL" == http://* ]]; then
-    HOST="${FEED_URL#http://}"
-    HOST="${HOST%%/*}"
-    HOST="${HOST%%:*}"
-    "$PB" -c "Add :NSAppTransportSecurity dict" "$PLIST"
-    # Covers IP addresses, .local and unqualified names.
-    "$PB" -c "Add :NSAppTransportSecurity:NSAllowsLocalNetworking bool true" "$PLIST"
-    "$PB" -c "Add :NSAppTransportSecurity:NSExceptionDomains dict" "$PLIST"
-    "$PB" -c "Add :NSAppTransportSecurity:NSExceptionDomains:$HOST dict" "$PLIST"
-    "$PB" -c "Add :NSAppTransportSecurity:NSExceptionDomains:$HOST:NSExceptionAllowsInsecureHTTPLoads bool true" "$PLIST"
-    echo "  automatic updates: $FEED_URL (plain HTTP allowed for $HOST)"
-else
-    echo "  automatic updates: $FEED_URL"
-fi
+echo "  automatic updates: $FEED"

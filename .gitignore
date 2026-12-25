@@ -7,5 +7,5 @@ SpeakText/build/
 SpeakText/dist/
 __pycache__/
 *.pyc
-.env
+update-server/.env
 update-server/data/

@@ -93,10 +93,9 @@ fi
 if [[ -n "${SPEAKTEXT_BUILD_NUMBER:-}" ]]; then
     /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $SPEAKTEXT_BUILD_NUMBER" "$CONTENTS/Info.plist"
 fi
-# Automatic updates: on only when both are set (CI uses the repository's
-# SPARKLE_FEED_URL and SPARKLE_PUBLIC_KEY variables).
-"$SCRIPT_DIR/scripts/configure_updates.sh" "$CONTENTS/Info.plist" \
-    "${SPEAKTEXT_FEED_URL:-}" "${SPEAKTEXT_ED_PUBLIC_KEY:-}"
+# Automatic updates from the built-in feed (Info.plist, SUFeedURL): on only
+# with a public key (CI uses the repository's SPARKLE_PUBLIC_KEY variable).
+"$SCRIPT_DIR/scripts/configure_updates.sh" "$CONTENTS/Info.plist" "${SPEAKTEXT_ED_PUBLIC_KEY:-}"
 
 # ── 3. Vendor uv ─────────────────────────────────────────────────────────────
 UV_BINARY="$RESOURCES/uv"

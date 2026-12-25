@@ -93,7 +93,7 @@ Model weights are downloaded from Hugging Face on first use, so the first run of
 
 ## Automatic updates
 
-SpeakText updates itself with [Sparkle](https://sparkle-project.org) from a private update server (`update-server/`). It checks at launch and every hour and downloads updates in the background without asking. Once an update is ready it asks **Restart Now** or **Later**, but never while it's speaking; with Later, the update installs when you quit. **SpeakText → Check for Updates…** checks right away. Builds include the updater only when the repository's `SPARKLE_FEED_URL` and `SPARKLE_PUBLIC_KEY` variables are set; see [update-server/README.md](update-server/README.md) for the one-time setup.
+SpeakText updates itself with [Sparkle](https://sparkle-project.org) from a private update server (`update-server/`). It checks at launch and every hour and downloads updates in the background without asking. Once an update is ready it asks **Restart Now** or **Later**, but never while it's speaking; with Later, the update installs when you quit. **SpeakText → Check for Updates…** checks right away. The server runs on `taco` at `http://taco.local:28411`, an address built into the app. Builds include the updater only when the repository's `SPARKLE_PUBLIC_KEY` variable is set; see [update-server/README.md](update-server/README.md) for the one-time setup.
 
 ## CI and Releases
 

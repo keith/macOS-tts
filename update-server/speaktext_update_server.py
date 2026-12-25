@@ -12,23 +12,22 @@ The release workflow signs each dmg with the Ed25519 key whose public half is
 built into the app, so the app (Sparkle) rejects anything this server, or
 anyone between it and the app, didn't get from a real release.
 
-Python 3.9+, standard library only. Configuration comes from the .env file at
-the repository root (see .env.example), and environment variables, which win:
+Python 3.9+, standard library only. It listens on port 28411 (PORT), over IPv6
+and IPv4, at http://taco.local:28411: the address built into the app's
+Info.plist (SUFeedURL). Settings come from update-server/.env (see .env.example),
+and environment variables, which win:
 
-    PUBLIC_URL           Base URL the app uses to reach this server, e.g.
-                         http://taco.local:8080 (required; no trailing /).
-    DATA_DIR             Where releases are stored (default update-server/data;
-                         a relative path is relative to the repository root).
-    GITHUB_REPOSITORY    owner/name to pick up releases from (empty: only
-                         releases added by hand are served).
-    GITHUB_TOKEN         Token that can read that repository's releases
+    GITHUB_TOKEN         Token that can read the repository's releases
                          (fine-grained, read-only "Contents" permission).
+    GITHUB_REPOSITORY    owner/name to pick up releases from (default
+                         keith/macOS-tts; empty: only releases added by hand).
+    DATA_DIR             Where releases are stored (default update-server/data;
+                         a relative path is relative to update-server/).
     REFRESH_INTERVAL     Seconds between GitHub checks (default 300).
     INCLUDE_PRERELEASES  1 to also serve pre-releases (default 0).
     KEEP_RELEASES        How many releases to keep and list (default 3).
-    HOST, PORT           Where to listen (default 0.0.0.0:8080). "::" listens on
-                         IPv6 and IPv4 at once, best for names like taco.local
-                         that Macs often reach over IPv6 first.
+    PUBLIC_URL           Base URL in download links (default
+                         http://taco.local:28411; only tests change it).
     GITHUB_API_URL       GitHub API base (default https://api.github.com).
 
 Endpoints: GET /appcast.xml, GET /downloads/<version>/<file>, GET /healthz,
@@ -55,8 +54,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 log = logging.getLogger("speaktext-updates")
 
-REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ENV_FILE = os.path.join(REPO_ROOT, ".env")
+SERVER_DIR = os.path.dirname(os.path.abspath(__file__))
+ENV_FILE = os.path.join(SERVER_DIR, ".env")
+# Built into the app as its update feed (SpeakText/Info.plist, SUFeedURL).
+PORT = 28411
+PUBLIC_URL = f"http://taco.local:{PORT}"
+HOST = "::"  # IPv6 and IPv4; Macs often reach .local names over IPv6 first
 MANIFEST = "SpeakText-update.json"
 DMG = "SpeakText.dmg"
 _VERSION_RE = re.compile(r"^[0-9A-Za-z][0-9A-Za-z.+-]{0,63}$")
@@ -110,19 +113,17 @@ def load_settings(env_file=ENV_FILE, environ=os.environ):
 
 class Config:
     def __init__(self, env=os.environ):
-        self.public_url = env.get("PUBLIC_URL", "").rstrip("/")
-        self.data_dir = os.path.abspath(os.path.join(REPO_ROOT, env.get("DATA_DIR") or os.path.join("update-server", "data")))
-        self.repo = env.get("GITHUB_REPOSITORY", "").strip()
+        self.public_url = (env.get("PUBLIC_URL") or PUBLIC_URL).rstrip("/")
+        self.data_dir = os.path.abspath(os.path.join(SERVER_DIR, env.get("DATA_DIR") or "data"))
+        self.repo = env.get("GITHUB_REPOSITORY", "keith/macOS-tts").strip()
         self.token = env.get("GITHUB_TOKEN", "").strip()
         self.refresh_interval = float(env.get("REFRESH_INTERVAL", "300"))
         self.include_prereleases = env.get("INCLUDE_PRERELEASES", "0").lower() in ("1", "true", "yes")
         self.keep = max(1, int(env.get("KEEP_RELEASES", "3")))
-        self.host = env.get("HOST", "0.0.0.0")
-        self.port = int(env.get("PORT", "8080"))
         self.api = env.get("GITHUB_API_URL", "https://api.github.com").rstrip("/")
-        if not self.public_url:
-            raise SystemExit(f"PUBLIC_URL is required: set it in {ENV_FILE} (see .env.example), "
-                             "e.g. PUBLIC_URL=http://taco.local:8080")
+        if self.repo and not self.token:
+            log.warning("No GITHUB_TOKEN: set it in %s (see .env.example) to pick up releases of a private repository",
+                        ENV_FILE)
 
     @property
     def releases_dir(self):
@@ -327,7 +328,7 @@ def appcast(cfg):
 
 
 class DualStackServer(ThreadingHTTPServer):
-    """IPv6 socket that also accepts IPv4 (for HOST=:: or any IPv6 address)."""
+    """IPv6 socket that also accepts IPv4."""
     address_family = socket.AF_INET6
 
     def server_bind(self):
@@ -449,7 +450,7 @@ class Server:
         return Handler
 
     def serve(self):
-        httpd = make_http_server(self.cfg.host, self.cfg.port, self.handler())
+        httpd = make_http_server(HOST, PORT, self.handler())
         host, port = httpd.server_address[:2]
         where = f"[{host}]:{port}" if ":" in host else f"{host}:{port}"
         log.info("Serving %s on %s (releases in %s; GitHub: %s)", self.cfg.public_url, where,

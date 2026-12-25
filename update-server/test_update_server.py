@@ -104,7 +104,6 @@ class UpdateServerTest(unittest.TestCase):
         base = {
             "PUBLIC_URL": "https://updates.example.com", "DATA_DIR": self.data, "GITHUB_REPOSITORY": "o/r",
             "GITHUB_TOKEN": "tok", "GITHUB_API_URL": f"http://127.0.0.1:{self.gh.port}", "REFRESH_INTERVAL": "300",
-            "HOST": "127.0.0.1", "PORT": "0",
         }
         base.update(env)
         self.cfg = srv.Config(base)
@@ -221,8 +220,7 @@ class UpdateServerTest(unittest.TestCase):
         self.assertEqual(headers["Content-Length"], str(len(self.gh.releases[0][3]["SpeakText.dmg"])))
 
     def test_dual_stack_listens_on_ipv4_and_ipv6(self):
-        httpd = srv.make_http_server("::", 0, srv.Server(srv.Config({"PUBLIC_URL": "http://taco.local:8080",
-                                                                     "DATA_DIR": self.data})).handler())
+        httpd = srv.make_http_server("::", 0, srv.Server(srv.Config({"DATA_DIR": self.data})).handler())
         self.addCleanup(httpd.server_close)
         self.addCleanup(httpd.shutdown)
         threading.Thread(target=httpd.serve_forever, daemon=True).start()
@@ -290,40 +288,52 @@ class EnvFileTest(unittest.TestCase):
     def test_parses_comments_quotes_and_export(self):
         self.write("""
 # a comment
-PUBLIC_URL=http://taco.local:8080
+DATA_DIR=/srv/releases
 export GITHUB_REPOSITORY = keith/macOS-tts
 GITHUB_TOKEN="abc # not a comment"
-HOST='::'
-PORT=8080   # inline comment
+KEEP_RELEASES='5'
+REFRESH_INTERVAL=60   # inline comment
 EMPTY=
 not a setting
 """)
         with self.assertLogs("speaktext-updates", "WARNING") as logs:
             values = srv.read_env_file(self.path)
         self.assertEqual(values, {
-            "PUBLIC_URL": "http://taco.local:8080", "GITHUB_REPOSITORY": "keith/macOS-tts",
-            "GITHUB_TOKEN": "abc # not a comment", "HOST": "::", "PORT": "8080", "EMPTY": "",
+            "DATA_DIR": "/srv/releases", "GITHUB_REPOSITORY": "keith/macOS-tts",
+            "GITHUB_TOKEN": "abc # not a comment", "KEEP_RELEASES": "5", "REFRESH_INTERVAL": "60", "EMPTY": "",
         })
         self.assertIn(":9: ignored", "\n".join(logs.output))
 
     def test_environment_overrides_file_and_missing_file_is_fine(self):
-        self.write("PUBLIC_URL=http://taco.local:8080\nPORT=8080\n")
-        settings = srv.load_settings(self.path, {"PORT": "9000"})
-        self.assertEqual((settings["PUBLIC_URL"], settings["PORT"]), ("http://taco.local:8080", "9000"))
+        self.write("GITHUB_TOKEN=from-file\nKEEP_RELEASES=5\n")
+        settings = srv.load_settings(self.path, {"KEEP_RELEASES": "9"})
+        self.assertEqual((settings["GITHUB_TOKEN"], settings["KEEP_RELEASES"]), ("from-file", "9"))
         self.assertEqual(srv.load_settings(os.path.join(self.dir, "missing"), {"A": "1"}), {"A": "1"})
 
     def test_warns_when_others_can_read_it(self):
-        self.write("PUBLIC_URL=http://taco.local:8080\n", mode=0o644)
+        self.write("GITHUB_TOKEN=secret\n", mode=0o644)
         with self.assertLogs("speaktext-updates", "WARNING") as logs:
             srv.read_env_file(self.path)
         self.assertIn("chmod 600", "\n".join(logs.output))
 
-    def test_data_dir_is_relative_to_the_repository(self):
-        root = os.path.dirname(os.path.dirname(os.path.abspath(srv.__file__)))
-        cfg = srv.Config({"PUBLIC_URL": "http://taco.local:8080"})
-        self.assertEqual(cfg.data_dir, os.path.join(root, "update-server", "data"))
-        cfg = srv.Config({"PUBLIC_URL": "http://taco.local:8080", "DATA_DIR": "elsewhere"})
-        self.assertEqual(cfg.data_dir, os.path.join(root, "elsewhere"))
+    def test_env_file_and_data_dir_live_in_update_server(self):
+        here = os.path.dirname(os.path.abspath(srv.__file__))
+        self.assertEqual(srv.ENV_FILE, os.path.join(here, ".env"))
+        cfg = srv.Config({"GITHUB_TOKEN": "t"})
+        self.assertEqual(cfg.data_dir, os.path.join(here, "data"))
+        self.assertEqual(srv.Config({"GITHUB_TOKEN": "t", "DATA_DIR": "elsewhere"}).data_dir,
+                         os.path.join(here, "elsewhere"))
+        self.assertEqual((cfg.public_url, cfg.repo), ("http://taco.local:28411", "keith/macOS-tts"))
+
+    def test_app_is_built_with_this_servers_address(self):
+        import plistlib
+        plist = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(srv.__file__))), "SpeakText", "Info.plist")
+        with open(plist, "rb") as f:
+            info = plistlib.load(f)
+        self.assertEqual(info["SUFeedURL"], f"{srv.PUBLIC_URL}/appcast.xml")
+        self.assertEqual(srv.PUBLIC_URL, f"http://taco.local:{srv.PORT}")
+        ats = info["NSAppTransportSecurity"]
+        self.assertTrue(ats["NSExceptionDomains"]["taco.local"]["NSExceptionAllowsInsecureHTTPLoads"])
 
 
 if __name__ == "__main__":
