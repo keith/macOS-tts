@@ -220,5 +220,24 @@ class WorkerTests(unittest.TestCase):
         self.assertIn("Unknown model", event["message"])
 
 
+class WarmupTests(unittest.TestCase):
+    def run_warmup(self, *args):
+        return subprocess.run([sys.executable, SCRIPT, "--warmup", *args],
+                              capture_output=True, text=True, timeout=60)
+
+    def test_speaks_once_per_voice_and_leaves_no_audio(self):
+        before = set(os.listdir(tempfile.gettempdir()))
+        r = self.run_warmup("selftest", tempfile.gettempdir(), "default", "slow", "default")
+        self.assertEqual((r.returncode, r.stdout.strip()), (0, "ok"), r.stderr)
+        self.assertEqual(r.stderr.count("speaking a test sentence"), 2)  # duplicate voice skipped
+        left = {f for f in set(os.listdir(tempfile.gettempdir())) - before if f.startswith("speaktext_warmup_")}
+        self.assertEqual(left, set())
+
+    def test_failure_exits_nonzero(self):
+        r = self.run_warmup("no-such-engine", tempfile.gettempdir())
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("ERROR", r.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()

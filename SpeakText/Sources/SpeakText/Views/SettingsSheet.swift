@@ -442,9 +442,10 @@ struct SettingsSheet: View {
     private func installSelectedModel() {
         isInstallingModel = true
         let engine = settings.selectedEngine
+        let voice = settings.voice(for: engine)
         Task {
             do {
-                try await pyEnv.installPackages(for: engine)
+                try await pyEnv.installPackages(for: engine, voices: [voice])
                 let result = await pyEnv.checkInstalledModels()
                 await MainActor.run {
                     installedModels = result

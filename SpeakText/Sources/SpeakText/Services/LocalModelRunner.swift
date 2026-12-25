@@ -91,7 +91,7 @@ final class LocalModelRunner: NSObject {
 
         setupTask = Task { @MainActor in
             do {
-                let worker = try await self.startedWorker(for: model)
+                let worker = try await self.startedWorker(for: model, voice: voice)
                 // Stop (or a newer request) may have arrived during setup.
                 guard self.requestID == id, !Task.isCancelled else { return }
                 try worker.speak(id: id, request: request) { [weak self] event in
@@ -143,7 +143,7 @@ final class LocalModelRunner: NSObject {
     /// The worker for `model`'s venv, starting it (and installing the model
     /// first, if needed) when necessary. Only one worker runs at a time, so only
     /// one model is held in memory.
-    private func startedWorker(for model: TTSEngineKind) async throws -> TTSWorker {
+    private func startedWorker(for model: TTSEngineKind, voice: String) async throws -> TTSWorker {
         if let test = testOverride {
             if let worker, worker.isRunning, worker.venvID == "selftest" { return worker }
             worker?.terminate()
@@ -169,7 +169,7 @@ final class LocalModelRunner: NSObject {
         // install, the install still finishes so the model is ready next time.
         let task = Task<TTSWorker, Error> { @MainActor in
             try await pyEnv.ensureVenv(for: model)
-            try await pyEnv.installPackages(for: model)
+            try await pyEnv.installPackages(for: model, voices: [voice])
             return try TTSWorker(
                 python: pyEnv.pythonPath(for: model),
                 script: pyEnv.scriptPath,

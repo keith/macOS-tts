@@ -130,13 +130,21 @@ final class PythonEnvironment {
         }
     }
 
-    /// Hugging Face downloads (about 1 GB each) of removed engines' models.
-    /// Only these exact folders are deleted; the rest of the shared cache is
-    /// left alone.
+    /// Hugging Face downloads of every engine SpeakText used to offer (from
+    /// under 1 GB to about 6 GB each). Only these exact folders are deleted;
+    /// the rest of the shared cache is left alone, and a missing one is skipped.
     private static let obsoleteHuggingFaceModels = [
-        "models--Ekam--Libra-TTS",
-        "models--KittenML--kitten-tts-2",
-    ]
+        "Ekam/Libra-TTS",
+        "KittenML/kitten-tts-2", "KittenML/kitten-tts-mini-0.8",
+        "mlx-community/Qwen3-TTS-12Hz-0.6B-CustomVoice-8bit",
+        "mlx-community/Qwen3-TTS-12Hz-1.7B-CustomVoice-6bit",
+        "mlx-community/VoxCPM2-8bit", "mlx-community/Voxtral-4B-TTS-2603-mlx-bf16",
+        "microsoft/VibeVoice-Realtime-0.5B", "microsoft/VibeVoice-1.5B",
+        "nari-labs/Dia-1.6B",
+        "ResembleAI/chatterbox", "ResembleAI/chatterbox-turbo",
+        "suno/bark", "SWivid/F5-TTS", "myshell-ai/MeloTTS-English",
+        "Supertone/supertonic-3", "kyutai/pocket-tts",
+    ].map { "models--" + $0.replacingOccurrences(of: "/", with: "--") }
 
     /// Where huggingface_hub keeps downloads: $HF_HUB_CACHE, $HF_HOME/hub, or
     /// ~/.cache/huggingface/hub.
@@ -223,8 +231,10 @@ final class PythonEnvironment {
         status = .ready
     }
 
-    /// Install packages for a specific engine into its dedicated venv.
-    func installPackages(for engine: TTSEngineKind) async throws {
+    /// Install packages for a specific engine into its dedicated venv, then
+    /// run it once (see `warmUp`). `voices` are the voices to fetch now, besides
+    /// the engine's recommended one (e.g. the voice picked in Settings).
+    func installPackages(for engine: TTSEngineKind, voices: [String] = []) async throws {
         guard engine.isLocalModel else { return }
 
         try await ensureVenv(for: engine)
@@ -248,7 +258,36 @@ final class PythonEnvironment {
         // Download model-specific files (e.g. voices.bin for Kokoro)
         try await downloadModelFiles(for: engine)
 
+        try await warmUp(engine, voices: voices)
+
         status = .ready
+    }
+
+    /// Speak one short sentence per voice and discard it, so an install also
+    /// fetches everything a first real use would (model weights, voice files)
+    /// and the first sentence afterwards starts as fast as any other. Runs once
+    /// per install, and again only when an update changes the engine's packages.
+    private func warmUp(_ engine: TTSEngineKind, voices: [String]) async throws {
+        let marker = venvDir(for: engine).appendingPathComponent(".speaktext-warmed-up")
+        let key = engine.pipPackages.joined(separator: " ") + "\n"
+        if (try? String(contentsOf: marker, encoding: .utf8)) == key { return }
+
+        var seen = Set<String>()
+        let unique = ([engine.recommendedVoice] + voices).filter { !$0.isEmpty && seen.insert($0).inserted }
+        status = .installing("Downloading \(engine.displayName) model")
+        appendLog("Running \(engine.displayName) once to download its model and voices (\(unique.joined(separator: ", ")))...")
+        let output = try await run(
+            pythonPath(for: engine),
+            args: [scriptPath, "--warmup", engine.pythonModelID, modelsDir.path] + unique,
+            forEngine: engine
+        )
+        guard output.trimmingCharacters(in: .whitespacesAndNewlines).hasSuffix("ok") else {
+            let msg = "Test run of \(engine.displayName) failed: \(output.trimmingCharacters(in: .whitespacesAndNewlines))"
+            status = .error(msg)
+            throw PythonEnvError.processFailed(msg)
+        }
+        try? key.write(to: marker, atomically: true, encoding: .utf8)
+        appendLog("\(engine.displayName) is ready.")
     }
 
     /// Check which models have their packages installed by probing each per-model venv.

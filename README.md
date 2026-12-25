@@ -58,11 +58,14 @@ python3 -m unittest discover -s SpeakText/python
 
 SpeakText bundles [`uv`](https://github.com/astral-sh/uv) inside the .app. When you select a local AI model:
 
-1. A Python virtual environment per model is automatically created under `~/Library/Application Support/SpeakText/venvs/` (environments of engines that were removed from the app are deleted)
-2. The model's pip packages are installed into the venv via the bundled `uv`
-3. All inference runs inside this isolated venv — no system Python changes
+1. A Python virtual environment per model is automatically created under `~/Library/Application Support/SpeakText/venvs/`.
+2. The model's pip packages are installed into the venv via the bundled `uv`.
+3. The model is run once on a short test sentence, with its recommended voice and the one you picked, and the audio is thrown away. This fetches everything a first real use would (model weights, voice files), so when the install finishes, your first sentence starts as fast as any other. It runs again only when an update changes the model's packages.
+4. All inference runs inside this isolated venv — no system Python changes.
 
 You can also click **"Install"** in Settings to pre-install a model before using it.
+
+**Cleanup:** at launch, SpeakText deletes what engines it no longer offers left behind: their venvs, their model files, and their downloads in the shared Hugging Face cache (`~/.cache/huggingface/hub`; only those models' folders, never the rest). Generated speech is cached up to 1 GB, oldest first. The models of the current engines are kept, whether or not you use them.
 
 ## TTS Engines
 

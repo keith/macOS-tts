@@ -9,6 +9,11 @@ Run by the app with each engine's own Python venv. Modes:
                                   per-sentence audio cache. JSON lines protocol:
                                   requests on stdin, events on stdout.
   speaktext_tts.py --check MODEL  Prints "true" if MODEL's package imports.
+  speaktext_tts.py --warmup MODEL MODELS_DIR [VOICE ...]
+                                  Speaks one short sentence per voice and throws
+                                  the audio away, so an install also fetches
+                                  everything the first real use would (model
+                                  weights, voice files). Prints "ok".
   speaktext_tts.py < request.json One-shot generation (debugging), prints the
                                   output path.
 
@@ -710,6 +715,30 @@ def serve():
                 _prune_cache(req["cache_dir"], int(req.get("cache_limit_mb", 1024)) * 1_000_000)
 
 
+# ---- Warm-up (run once by the app after installing an engine) -----------------
+
+
+def warmup(model, models_dir, voices):
+    if model not in GENERATORS:
+        print(f"ERROR: Unknown model '{model}'. Available: {list(GENERATORS)}")
+        sys.exit(1)
+    fd, output = tempfile.mkstemp(suffix=".wav", prefix="speaktext_warmup_")
+    os.close(fd)
+    try:
+        for voice in dict.fromkeys(voices or ["default"]):
+            _log(f"[warmup] {model}: speaking a test sentence with voice {voice!r}...")
+            with _quiet_stdout():
+                GENERATORS[model]("Hello.", output, 1.0, voice, models_dir=models_dir, quality=0.5)
+        print("ok")
+    except Exception as e:
+        traceback.print_exc(file=sys.stderr)
+        print(f"ERROR: Test run failed: {type(e).__name__}: {e}")
+        sys.exit(1)
+    finally:
+        with contextlib.suppress(OSError):
+            os.remove(output)
+
+
 # ---- One-shot mode (debugging) ------------------------------------------------
 
 
@@ -719,6 +748,9 @@ def main():
         return
     if len(sys.argv) > 1 and sys.argv[1] == "--check":
         check_available(sys.argv[2] if len(sys.argv) > 2 else None)
+        return
+    if len(sys.argv) > 3 and sys.argv[1] == "--warmup":
+        warmup(sys.argv[2], sys.argv[3], sys.argv[4:])
         return
     try:
         request = json.loads(sys.stdin.read())
