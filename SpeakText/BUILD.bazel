@@ -1,0 +1,22 @@
+load("@build_bazel_rules_apple//apple:macos.bzl", "macos_application")
+load("@rules_swift//swift:swift.bzl", "swift_library")
+
+swift_library(
+    name = "SpeakTextLib",
+    srcs = glob(["Sources/SpeakText/**/*.swift"]),
+    module_name = "SpeakText",
+    deps = [
+        "@keyboard_shortcuts//:KeyboardShortcuts",
+        "@sparkle//:Sparkle",
+    ],
+)
+
+macos_application(
+    name = "SpeakText",
+    bundle_id = "com.speaktext.app",
+    infoplists = ["Info.plist"],
+    minimum_os_version = "14.0",
+    resources = ["@uv_macos_arm64//:uv"],
+    visibility = ["//visibility:public"],
+    deps = [":SpeakTextLib"],
+)

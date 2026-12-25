@@ -1,0 +1,6 @@
+# rules_apple patches from rules_applecross (Apache-2.0), copied unchanged from
+# https://github.com/apple-cross-toolchain/rules_applecross/tree/480e169a1a693aa7e122dc9b07a8e889d42dd90e/patches
+# Bazel only applies module patches that live in the root module, so they
+# cannot be referenced in place. Update them together with the rules_applecross
+# commit in MODULE.bazel.
+exports_files(glob(["*.patch"]))

@@ -1,0 +1,120 @@
+"""SpeakText: a macOS app, built with Bazel on macOS (Xcode) or Linux.
+
+Experimental: see docs/BAZEL.md. On a Mac the build uses the installed Xcode.
+On Linux it cross-compiles with rules_applecross (swift.org's Swift, LLVM's
+linker, clean-room Apple tools).
+"""
+
+module(name = "speaktext")
+
+bazel_dep(name = "bazel_skylib", version = "1.9.2")
+bazel_dep(name = "platforms", version = "1.1.0")
+bazel_dep(name = "apple_support", version = "2.13.0")
+bazel_dep(name = "rules_swift", version = "4.2.2")
+bazel_dep(name = "rules_cc", version = "0.2.29")
+bazel_dep(name = "llvm", version = "0.8.25")
+
+# rules_apple, with the patches rules_applecross needs (they keep macOS builds
+# working: bundling there still runs Xcode's tools).
+bazel_dep(name = "rules_apple", version = "5.3.1", repo_name = "build_bazel_rules_apple")
+single_version_override(
+    module_name = "rules_apple",
+    patch_strip = 1,
+    patches = [
+        "//third_party/rules_apple_patches:rules_apple_execution_platform.patch",
+        "//third_party/rules_apple_patches:rules_apple_bundletool_path.patch",
+        "//third_party/rules_apple_patches:rules_apple_no_absolute_tool_paths.patch",
+        "//third_party/rules_apple_patches:rules_apple_codesign_inputs_sdk_tools.patch",
+        "//third_party/rules_apple_patches:rules_apple_alticonstool_missing_icons.patch",
+        "//third_party/rules_apple_patches:rules_apple_xctoolrunner_sorted_listdir.patch",
+        "//third_party/rules_apple_patches:rules_apple_arm64_default.patch",
+        "//third_party/rules_apple_patches:rules_apple_codesign_smartcards_off_mac.patch",
+        "//third_party/rules_apple_patches:rules_apple_app_intents_off_mac.patch",
+        "//third_party/rules_apple_patches:rules_apple_coreml_off_mac.patch",
+        "//third_party/rules_apple_patches:rules_apple_ditto_off_mac.patch",
+    ],
+    version = "5.3.1",
+)
+
+bazel_dep(name = "rules_applecross", version = "0.0.3")
+git_override(
+    module_name = "rules_applecross",
+    commit = "480e169a1a693aa7e122dc9b07a8e889d42dd90e",
+    remote = "https://github.com/apple-cross-toolchain/rules_applecross.git",
+)
+
+# ---- Linux cross toolchain ---------------------------------------------------
+# Only fetched on Linux: .bazelrc registers these toolchains under
+# `build:linux`, so a Mac never downloads them.
+
+apple_cross_toolchain = use_extension(
+    "@rules_applecross//toolchain:extensions.bzl",
+    "apple_cross_toolchain",
+)
+
+# swift.org's Swift 6.4.0: the release the SDK below was generated for.
+apple_cross_toolchain.swift(
+    name = "applecross_swift",
+    platform_sha256 = {
+        "ubuntu24.04": "69f7b2b4dbce6090b6c92194b71149a057e16269093b5a9dded38afc4a05094e",
+        "ubuntu24.04-aarch64": "21eacfe571194717d269cc1e0030533bbee6131dfde82cd4f9cfbc2512e354a9",
+    },
+    swift_version = "6.4.0",
+)
+
+# The Apple SDKs: apple-sdk-gen's stubs, generated from Apple's public
+# developer documentation (no file copied from Xcode). Swift that imports a
+# system framework does not compile against them yet: docs/BAZEL.md has the
+# measurements and how to use Apple's own SDKs instead.
+apple_cross_toolchain.configure(
+    name = "apple_cross_toolchain",
+    apple_sdk_archive_type = "tar.zst",
+    apple_sdk_sha256 = "ab3cbd0d1c1f4435b3d69e1c70a2154ede8f1cc1c36a3570e8332a248c72c673",
+    apple_sdk_urls = ["https://github.com/apple-cross-toolchain/apple-sdk-gen/releases/download/0.0.5/stub-sdks-27.0.tar.zst"],
+    swift_tools = {
+        "aarch64": "@applecross_swift_ubuntu24.04-aarch64//:tools",
+        "x86_64": "@applecross_swift_ubuntu24.04//:tools",
+    },
+)
+use_repo(apple_cross_toolchain, "apple_cross_toolchain")
+
+# Where rules_apple may bundle: on a Mac with Xcode's tools, on Linux with
+# rules_applecross's.
+register_toolchains(
+    "@rules_applecross//toolchain:apple_bundling_on_macos",
+    "@rules_applecross//toolchain:apple_bundling_on_linux",
+)
+
+# ---- Third-party code and binaries -------------------------------------------
+
+http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
+
+http_archive(
+    name = "keyboard_shortcuts",
+    build_file = "//third_party/keyboard_shortcuts:keyboard_shortcuts.BUILD",
+    # The strings bundle SwiftPM would generate, copied as it is (see the
+    # BUILD file).
+    patch_cmds = [
+        "mkdir KeyboardShortcuts_KeyboardShortcuts.bundle",
+        "cp -R Sources/KeyboardShortcuts/Localization/. KeyboardShortcuts_KeyboardShortcuts.bundle/",
+    ],
+    sha256 = "ff53e65840357372a4764cc645a390d677a680eb4142f587533dd633b489db65",
+    strip_prefix = "KeyboardShortcuts-2.4.0",
+    urls = ["https://github.com/sindresorhus/KeyboardShortcuts/archive/refs/tags/2.4.0.tar.gz"],
+)
+
+http_archive(
+    name = "sparkle",
+    build_file = "//third_party/sparkle:sparkle.BUILD",
+    sha256 = "d1ab0b72bb04127d1bc3c530a65521a69399149c772d18937e4b5a18a73ade98",
+    urls = ["https://github.com/sparkle-project/Sparkle/releases/download/2.11.1/Sparkle-2.11.1.tar.xz"],
+)
+
+# uv, bundled in the app to create each engine's Python environment.
+http_archive(
+    name = "uv_macos_arm64",
+    build_file = "//third_party/uv:uv.BUILD",
+    sha256 = "d0fb047593122746c7529960f8efd5d7d10d2cb230302f71158e9765ad37727b",
+    strip_prefix = "uv-aarch64-apple-darwin",
+    urls = ["https://github.com/astral-sh/uv/releases/download/0.6.6/uv-aarch64-apple-darwin.tar.gz"],
+)

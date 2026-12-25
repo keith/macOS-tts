@@ -54,6 +54,8 @@ python3 SpeakText/scripts/embed_python.py
 python3 -m unittest discover -s SpeakText/python
 ```
 
+An experimental [Bazel](docs/BAZEL.md) build is also set up (`bazel build //SpeakText:SpeakText`), with a Linux cross-compile that does not work yet. It has not built the app on a Mac, so `bundle.sh` remains the supported build.
+
 ## How Model Installation Works
 
 SpeakText bundles [`uv`](https://github.com/astral-sh/uv) inside the .app. When you select a local AI model:
