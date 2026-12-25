@@ -38,11 +38,13 @@ jobs:
           fetch-depth: 0  # the build number is the commit count
 
       # Sparkle compares build numbers to decide what's newer, so they must only
-      # grow, whichever workflow builds: the number of commits does that.
+      # grow: <commits>.<run number>. The commit count leads; the run number
+      # (of the calling workflow) orders two builds of the same commit, such as
+      # a pre-release and the release that follows it.
       - name: Build number
         id: build-number
         run: |
-          N="$(git rev-list --count HEAD)"
+          N="$(git rev-list --count HEAD).${{ github.run_number }}"
           echo "number=$N" >> "$GITHUB_OUTPUT"
           echo "SPEAKTEXT_BUILD_NUMBER=$N" >> "$GITHUB_ENV"
           echo "Build number $N"

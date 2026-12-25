@@ -18,7 +18,10 @@ T="$(mktemp -d)"
 PORT=28411  # the update server's fixed port
 FEED="http://127.0.0.1:$PORT/appcast.xml"
 INSTALLED="$T/installed/SpeakText.app"
-NEW_BUILD=999999
+# Two builds of the same commit (<commits>.<run number>), as for a
+# pre-release and the release after it: Sparkle must see the update as newer.
+OLD_BUILD=100.1
+NEW_BUILD=100.2
 SERVER_PID=""
 
 cleanup() {
@@ -56,8 +59,8 @@ make_app() {  # <dest .app> <version> <build>
     codesign --force --deep --sign - "$1"
 }
 
-echo "== Installed app (1.0.0, build 1) and update (99.0.0, build $NEW_BUILD)"
-make_app "$INSTALLED" 1.0.0 1
+echo "== Installed app (1.0.0, build $OLD_BUILD) and update (99.0.0, build $NEW_BUILD)"
+make_app "$INSTALLED" 1.0.0 "$OLD_BUILD"
 make_app "$T/new/SpeakText.app" 99.0.0 "$NEW_BUILD"
 ln -s /Applications "$T/new/Applications"
 hdiutil create -quiet -volname SpeakText -srcfolder "$T/new" -fs HFS+ -format UDZO -ov "$T/SpeakText.dmg"
