@@ -76,11 +76,9 @@ without `VISIBILITY=PUBLIC`, so build pages stay private. Not tried with a key.
 
 | | |
 |---|---|
-| `MODULE.bazel` | The build rules (apple_support, rules_swift, rules_apple, rules_python) and the three downloads below, each pinned by SHA-256. |
+| `MODULE.bazel` | The build rules (apple_support, rules_swift, rules_apple) and the three downloads below, each pinned by SHA-256. |
 | `.bazelrc` | Apple Silicon, macOS 14, optimized; BuildBuddy. |
-| `SpeakText/BUILD.bazel` | The app (one `swift_library`, one `macos_application`) and its fingerprint. |
-| `SpeakText/packaging.bzl` | The rule for the fingerprint. |
-| `tools/bundle_manifest.py` | Fingerprints a built app, to compare two builds. |
+| `SpeakText/BUILD.bazel` | The app (one `swift_library`, one `macos_application`). |
 | `third_party/keyboard_shortcuts/` | [KeyboardShortcuts](https://github.com/sindresorhus/KeyboardShortcuts) 2.4.0, built from source. |
 | `third_party/sparkle/` | [Sparkle](https://sparkle-project.org) 2.11.1, the released framework. |
 | `third_party/uv/` | [uv](https://github.com/astral-sh/uv) 0.6.6 for Apple Silicon, copied into `Contents/Resources`. |
@@ -105,17 +103,3 @@ Things that are not obvious:
   Sparkle's helpers (`Autoupdate`, `Updater.app`, two XPC services) must be
   executable, or updates cannot install. The patch keeps the bit.
 - **To update a dependency,** change its URL and `sha256` in `MODULE.bazel`.
-
-## Comparing two builds
-
-To see how two builds of the app differ, build its fingerprint for each and
-compare:
-
-```bash
-bazel build //SpeakText:manifest       # bazel-bin/SpeakText/dist/SpeakText.manifest.txt
-python3 tools/bundle_manifest.py compare ONE.manifest.txt OTHER.manifest.txt
-```
-
-The manifest has the SHA-256 of every file in the app, and of each part of
-every program, so a difference says where it comes from: `__TEXT,__text` is
-the compiler's output, `code signature` is `codesign`'s.

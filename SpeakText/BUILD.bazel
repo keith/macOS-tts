@@ -1,7 +1,6 @@
 load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
 load("@build_bazel_rules_apple//apple:macos.bzl", "macos_application")
 load("@rules_swift//swift:swift.bzl", "swift_library")
-load(":packaging.bzl", "bundle_manifest")
 load(":stamp.bzl", "stamp_plist")
 
 # Per-build values, set on the command line (see stamp.bzl). Releases set all
@@ -47,16 +46,4 @@ macos_application(
     resources = ["@uv_macos_arm64//:uv"],
     visibility = ["//visibility:public"],
     deps = [":SpeakTextLib"],
-)
-
-# ---- Comparing builds -----------------------------------------------------------
-# bazel build //SpeakText:manifest
-#   bazel-bin/SpeakText/dist/SpeakText.manifest.txt: the SHA-256 of every file
-#   in the app. Two machines that built the same app write the same file;
-#   `python3 tools/bundle_manifest.py compare A B` says where two differ.
-
-bundle_manifest(
-    name = "manifest",
-    out = "dist/SpeakText.manifest.txt",
-    app = ":SpeakText",
 )
