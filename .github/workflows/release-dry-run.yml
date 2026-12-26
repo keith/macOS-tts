@@ -23,6 +23,8 @@ jobs:
     with:
       version: 0.0.0-dryrun.${{ github.run_number }}
       artifact-name: SpeakText-dry-run
+    secrets:
+      BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
 
   publish:
     name: Draft, verify and delete release

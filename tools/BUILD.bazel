@@ -1,0 +1,8 @@
+load("@rules_python//python:py_binary.bzl", "py_binary")
+
+# Writes the two downloads (see SpeakText/packaging.bzl).
+py_binary(
+    name = "package",
+    srcs = ["package.py"],
+    visibility = ["//SpeakText:__pkg__"],
+)

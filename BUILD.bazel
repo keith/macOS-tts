@@ -1,0 +1,17 @@
+load("@rules_python//python:py_binary.bzl", "py_binary")
+
+# What Read Me.txt in the downloads is made from (SpeakText/packaging.bzl).
+exports_files(
+    [
+        "CHANGELOG.md",
+        "docs/INSTALL.md",
+    ],
+    visibility = ["//SpeakText:__pkg__"],
+)
+
+py_binary(
+    name = "release_notes",
+    srcs = [".github/scripts/release_notes.py"],
+    main = ".github/scripts/release_notes.py",
+    visibility = ["//SpeakText:__pkg__"],
+)

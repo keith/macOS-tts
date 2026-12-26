@@ -3,11 +3,11 @@
 SpeakText is built with [Bazel](https://bazel.build). It replaced the earlier
 build (Swift Package Manager, `xcodebuild` and `bundle.sh`) in December 2026.
 
-**State:** the same build files produce a complete app on Linux, on the
-`applecross-linux-build` branch, which adds a cross-compiling toolchain. The
-build on a Mac, which is what `main` does, has not been run yet: no Mac was
-available when it was written. If it fails there, the error is the thing to
-fix.
+**State:** the same build files produce the app, the disk image and the zip
+on Linux, on the `applecross-linux-build` branch, which adds a cross-compiling
+toolchain. The build on a Mac, which is what `main` does, has not been run
+yet: no Mac was available when it was written. If it fails there, the error
+is the thing to fix.
 
 ## Building on a Mac
 
@@ -18,11 +18,31 @@ the Bazel version named in `.bazelversion`.
 ```bash
 bazel run //SpeakText:SpeakText      # build and open the app
 bazel build //SpeakText:SpeakText    # bazel-bin/SpeakText/SpeakText.zip
+bazel build //SpeakText:downloads    # bazel-bin/SpeakText/dist/SpeakText.dmg and SpeakText.zip
 ```
 
-The zip holds `SpeakText.app`, ad-hoc signed. The first build downloads the
-build rules and the dependencies and takes a few minutes; later ones are
-incremental.
+`SpeakText.zip` holds `SpeakText.app`, ad-hoc signed. The first build
+downloads the build rules and the dependencies and takes a few minutes; later
+ones are incremental.
+
+### The downloads
+
+`//SpeakText:downloads` builds what a release publishes
+(`SpeakText/packaging.bzl`, `tools/package.py`):
+
+| Target | Output in `bazel-bin/SpeakText/dist/` | Holds |
+|---|---|---|
+| `//SpeakText:dmg` | `SpeakText.dmg` | the app, `Read Me.txt`, a link to /Applications |
+| `//SpeakText:zip` | `SpeakText.zip` | the app, `Read Me.txt` |
+| `//SpeakText:read_me` | `Read Me.txt` | the install steps and the notes of the version being built |
+
+`Read Me.txt` comes from `docs/INSTALL.md` and `CHANGELOG.md`
+(`.github/scripts/release_notes.py`); a version without a changelog section
+gets the newest section's notes.
+
+The disk image is written by `hdiutil`, outside Bazel's sandbox (`.bazelrc`),
+so building it needs a Mac. The `applecross-linux-build` branch writes it on
+Linux with rules_applecross's `dmg`.
 
 ### Version, build number, update key
 
@@ -42,17 +62,39 @@ bazel build //SpeakText:SpeakText \
 | `--//SpeakText:build_number` | `CFBundleVersion` | `1` |
 | `--//SpeakText:sparkle_public_key` | `SUPublicEDKey` | none: automatic updates off |
 
-CI and releases set all three (`.github/workflows/build.yml`). The `.dmg` and
-the release `.zip` (the app plus `Read Me.txt`) are made in that workflow from
-Bazel's output, with `hdiutil` and `ditto`.
+CI and releases set all three (`.github/workflows/build.yml`).
+
+### BuildBuddy
+
+`--config=buildbuddy` (`.bazelrc`) stores what Bazel builds and downloads at
+[BuildBuddy](https://www.buildbuddy.io) and gives each build a page there. It
+needs an API key, which a free account has: tried without one on 2026-12-26,
+the cache answered "PERMISSION_DENIED: Missing API key" (the build went on
+without it), and BuildBuddy announces the end of all keyless access.
+
+- **CI:** add the key as the repository secret `BUILDBUDDY_API_KEY`. With it,
+  every Bazel build in CI and releases uses BuildBuddy
+  (`.github/scripts/configure_buildbuddy.sh`); without it they build
+  everything themselves, as before. Nothing else needs changing.
+- **Your own builds:** put these in `.bazelrc.user` (untracked):
+
+  ```
+  build --config=buildbuddy
+  build --remote_header=x-buildbuddy-api-key=KEY
+  build --bes_header=x-buildbuddy-api-key=KEY
+  ```
+
+The settings are the ones in keith/rules_multirun and keith/bazel-spm-examples,
+without `VISIBILITY=PUBLIC`: this repository is private. Not tried with a key.
 
 ## How it is put together
 
 | | |
 |---|---|
-| `MODULE.bazel` | The build rules (apple_support, rules_swift, rules_apple) and the three downloads below, each pinned by SHA-256. |
-| `.bazelrc` | Apple Silicon, macOS 14, optimized. |
-| `SpeakText/BUILD.bazel` | The app: one `swift_library` and one `macos_application`. |
+| `MODULE.bazel` | The build rules (apple_support, rules_swift, rules_apple, rules_python) and the three downloads below, each pinned by SHA-256. |
+| `.bazelrc` | Apple Silicon, macOS 14, optimized; BuildBuddy. |
+| `SpeakText/BUILD.bazel` | The app (one `swift_library`, one `macos_application`) and the downloads. |
+| `SpeakText/packaging.bzl`, `tools/package.py` | The rules and the program that write the zip and the disk image. |
 | `third_party/keyboard_shortcuts/` | [KeyboardShortcuts](https://github.com/sindresorhus/KeyboardShortcuts) 2.4.0, built from source. |
 | `third_party/sparkle/` | [Sparkle](https://sparkle-project.org) 2.11.1, the released framework. |
 | `third_party/uv/` | [uv](https://github.com/astral-sh/uv) 0.6.6 for Apple Silicon, copied into `Contents/Resources`. |
@@ -81,5 +123,10 @@ Things that are not obvious:
 
 The `applecross-linux-build` branch adds
 [rules_applecross](https://github.com/apple-cross-toolchain/rules_applecross)
-and builds the same app on Linux, against Apple's macOS SDK from the Command
-Line Tools package. Its copy of this file says how.
+and builds the same app and downloads on Linux, against Apple's macOS SDK from
+the Command Line Tools package, which Bazel downloads. Builds there are
+reproducible: the same commit and flags give the same `SpeakText.dmg` and
+`SpeakText.zip`, byte for byte. Its copy of this file says how.
+
+A build on a Mac is not expected to be: `hdiutil` writes a different disk
+image on every run.

@@ -1,6 +1,7 @@
-# Reusable build: compiles SpeakText, bundles the .app and uploads it as an
-# artifact for releases (CI builds upload nothing). Called by ci.yml when the app changes and by release.yml, so CI
-# always exercises the exact build that gets released.
+# Reusable build: Bazel builds SpeakText.app and the two downloads (zip and
+# dmg), which are then checked and, for releases, handed on as an artifact (CI
+# builds upload nothing). Called by ci.yml when the app changes and by
+# release.yml, so CI always exercises the exact build that gets released.
 name: Build
 
 on:
@@ -17,6 +18,10 @@ on:
           keep no downloads.
         type: string
         default: ""
+    secrets:
+      BUILDBUDDY_API_KEY:
+        description: BuildBuddy API key. Optional; without it the build has no shared cache.
+        required: false
     outputs:
       build-number:
         description: The build number (CFBundleVersion) stamped into the app.
@@ -62,8 +67,14 @@ jobs:
       # Python and update server tests run on Linux in ci.yml (a tenth of
       # the cost); this job is only what needs a Mac.
 
-      # No actions/cache: Actions storage is limited, and caches count. Bazel
-      # therefore fetches its rules and builds from nothing on every run.
+      # No actions/cache: Actions storage is limited, and caches count. With
+      # the BUILDBUDDY_API_KEY secret, what Bazel builds is cached at BuildBuddy
+      # instead; without it, every run builds from nothing.
+      - name: Configure BuildBuddy
+        working-directory: .
+        env:
+          BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
+        run: .github/scripts/configure_buildbuddy.sh
 
       - name: Build (Bazel)
         env:
@@ -74,17 +85,15 @@ jobs:
           FLAGS=(--//SpeakText:build_number="$SPEAKTEXT_BUILD_NUMBER")
           [[ -z "$SPEAKTEXT_VERSION" ]] || FLAGS+=(--//SpeakText:version="$SPEAKTEXT_VERSION")
           [[ -z "$SPEAKTEXT_ED_PUBLIC_KEY" ]] || FLAGS+=(--//SpeakText:sparkle_public_key="$SPEAKTEXT_ED_PUBLIC_KEY")
-          bazelisk build //SpeakText:SpeakText "${FLAGS[@]}"
-          # Bazel's output is a zip of the signed SpeakText.app.
-          rm -rf build && mkdir build
+          bazelisk build //SpeakText:SpeakText //SpeakText:downloads "${FLAGS[@]}"
+          # Bazel's outputs: a zip of the signed SpeakText.app, and the two
+          # downloads (the app with Read Me.txt, as a zip and as a disk image).
+          rm -rf build dist && mkdir build dist
           ditto -x -k ../bazel-bin/SpeakText/SpeakText.zip build
-          ls -la build
-          # Bazel signs the app ad hoc. If that signature is ever not valid,
-          # say so and sign it here, so the downloads still are.
-          if ! codesign --verify --deep --strict build/SpeakText.app; then
-            echo "::warning::The app Bazel built did not pass codesign --verify; re-signing it ad hoc"
-            codesign --force --deep --sign - build/SpeakText.app
-          fi
+          cp ../bazel-bin/SpeakText/dist/SpeakText.zip ../bazel-bin/SpeakText/dist/SpeakText.dmg dist/
+          chmod u+w dist/*
+          ls -la build dist
+          cat "../bazel-bin/SpeakText/dist/Read Me.txt"
 
       - name: Verify bundle
         run: |
@@ -115,32 +124,6 @@ jobs:
           $PB -c 'Print :NSAppTransportSecurity:NSAllowsLocalNetworking' "$APP/Contents/Info.plist" | grep -q true
           $PB -c 'Print :NSAppTransportSecurity:NSExceptionDomains:taco.local:NSExceptionAllowsInsecureHTTPLoads' "$APP/Contents/Info.plist" | grep -q true
           $PB -c 'Print :NSLocalNetworkUsageDescription' "$APP/Contents/Info.plist" >/dev/null
-
-      - name: Package downloads (zip + dmg)
-        env:
-          SPEAKTEXT_VERSION: ${{ inputs.version }}
-        run: |
-          mkdir -p dist
-          # Install steps + this version's notes (CHANGELOG.md, docs/INSTALL.md).
-          # CI and dry-run versions have no changelog entry: use the newest one.
-          python3 ../.github/scripts/release_notes.py text "${SPEAKTEXT_VERSION:-latest}" --fallback-latest > "build/Read Me.txt"
-          cat "build/Read Me.txt"
-
-          # Zip: the app and Read Me.txt at the top level.
-          ZIPSTAGE="$(mktemp -d)"
-          ditto build/SpeakText.app "$ZIPSTAGE/SpeakText.app"
-          cp "build/Read Me.txt" "$ZIPSTAGE/"
-          ditto -c -k --sequesterRsrc "$ZIPSTAGE" dist/SpeakText.zip
-          rm -rf "$ZIPSTAGE"
-
-          # Drag-to-install disk image: the app, a link to /Applications, and Read Me.txt.
-          STAGE="$(mktemp -d)"
-          ditto build/SpeakText.app "$STAGE/SpeakText.app"
-          ln -s /Applications "$STAGE/Applications"
-          cp "build/Read Me.txt" "$STAGE/"
-          hdiutil create -volname SpeakText -srcfolder "$STAGE" -fs HFS+ -format UDZO -ov dist/SpeakText.dmg
-          rm -rf "$STAGE"
-          ls -lh dist
 
       - name: Verify downloads
         run: |

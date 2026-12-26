@@ -1,3 +1,5 @@
+common --enable_platform_specific_config
+
 # SpeakText is Apple Silicon only, macOS 14+.
 build --macos_cpus=arm64
 build --macos_minimum_os=14.0
@@ -5,6 +7,28 @@ build --macos_minimum_os=14.0
 # Optimized by default, so any app that is built can be installed and used.
 # For a debug build: --compilation_mode=dbg
 build --compilation_mode=opt
+
+# The disk image is written by hdiutil, which works through a system service:
+# run it outside Bazel's sandbox.
+build:macos --strategy=SpeakTextDiskImage=local
+
+# ---- BuildBuddy: shared build cache and build pages -----------------------------
+# Needs an API key (a free account has one). CI turns this on when the
+# BUILDBUDDY_API_KEY secret is set and builds without it otherwise. For your
+# own builds, put these three lines in .bazelrc.user:
+#   build --config=buildbuddy
+#   build --remote_header=x-buildbuddy-api-key=KEY
+#   build --bes_header=x-buildbuddy-api-key=KEY
+build:buildbuddy --bes_results_url=https://app.buildbuddy.io/invocation/
+build:buildbuddy --bes_backend=grpcs://remote.buildbuddy.io
+build:buildbuddy --remote_cache=grpcs://remote.buildbuddy.io
+build:buildbuddy --remote_cache_compression
+build:buildbuddy --remote_timeout=3600
+build:buildbuddy --experimental_remote_downloader=grpcs://remote.buildbuddy.io
+build:buildbuddy --experimental_remote_downloader_local_fallback
+
+build:buildbuddy-ci --config=buildbuddy
+build:buildbuddy-ci --build_metadata=ROLE=CI
 
 # Your own settings, untracked.
 try-import %workspace%/.bazelrc.user
