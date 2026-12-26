@@ -1,7 +1,7 @@
 load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
 load("@build_bazel_rules_apple//apple:macos.bzl", "macos_application")
 load("@rules_swift//swift:swift.bzl", "swift_library")
-load(":packaging.bzl", "bundle_manifest", "read_me")
+load(":packaging.bzl", "bundle_manifest")
 load(":stamp.bzl", "stamp_plist")
 
 # Per-build values, set on the command line (see stamp.bzl). Releases set all
@@ -50,17 +50,6 @@ macos_application(
     resources = ["@uv_macos_arm64//:uv"],
     visibility = ["//visibility:public"],
     deps = [":SpeakTextLib"],
-)
-
-# ---- Read Me.txt ---------------------------------------------------------------
-# bazel build //SpeakText:read_me
-#   bazel-bin/SpeakText/dist/Read Me.txt: the install steps and this version's
-#   notes. The workflows put it beside SpeakText.app in the download,
-#   SpeakText.zip, which they write after signing the app.
-
-read_me(
-    name = "read_me",
-    out = "dist/Read Me.txt",
 )
 
 # ---- Comparing builds -----------------------------------------------------------

@@ -4,7 +4,7 @@
 # Usage: publish-release.sh <publish|dry-run> <tag> <version> <assets-dir> <notes.md>
 #
 # The release is created as a draft, and its downloads are fetched back and
-# checked (checksums, app and Read Me.txt inside the zip). Only then:
+# checked (checksums, and that the zip holds the app and nothing else). Only then:
 #   publish  -> the draft is published
 #   dry-run  -> the draft is deleted; no tag is ever created
 # So a release never goes public with a missing or corrupt download; a failed
@@ -41,11 +41,11 @@ gh release create "$TAG" SpeakText.zip SHA256SUMS \
 echo "Verifying uploaded downloads"
 gh release download "$TAG" --repo "$REPO" --dir "$WORK"
 (cd "$WORK" && sha256sum --check --strict SHA256SUMS)
-LISTING="$(unzip -l "$WORK/SpeakText.zip")"
-for NEEDED in 'Read Me.txt' 'SpeakText.app/Contents/MacOS/SpeakText'; do
-    grep -q "$NEEDED\$" <<<"$LISTING" \
-        || { echo "::error::SpeakText.zip does not contain $NEEDED"; exit 1; }
-done
+LISTING="$(unzip -Z1 "$WORK/SpeakText.zip")"
+grep -qx 'SpeakText.app/Contents/MacOS/SpeakText' <<<"$LISTING" \
+    || { echo "::error::SpeakText.zip does not contain the app"; exit 1; }
+EXTRA="$(grep -v '^SpeakText\.app/' <<<"$LISTING" || true)"
+[[ -z "$EXTRA" ]] || { echo "::error::SpeakText.zip holds more than the app: $(head -3 <<<"$EXTRA" | tr '\n' ' ')"; exit 1; }
 echo "Downloads verified"
 
 if [[ "$MODE" == publish ]]; then

@@ -6,9 +6,9 @@ set -euo pipefail
 # Usage: tools/package_linux.sh
 #
 # Bazel does the building. This script adds the checks, and copies the results
-# to SpeakText/dist-linux/: SpeakText.zip (SpeakText.app, ad-hoc signed),
-# Read Me.txt, and SpeakText.manifest.txt, the app's fingerprint, to compare
-# with a build from another machine (tools/bundle_manifest.py).
+# to SpeakText/dist-linux/: SpeakText.zip (SpeakText.app, ad-hoc signed) and
+# SpeakText.manifest.txt, the app's fingerprint, to compare with a build from
+# another machine (tools/bundle_manifest.py).
 #
 # Optional environment, as in the macOS workflow:
 #   SPEAKTEXT_VERSION        e.g. 1.4.1          (default: 1.0.0)
@@ -26,12 +26,11 @@ FLAGS=()
 [[ -z "${SPEAKTEXT_VERSION:-}" ]] || FLAGS+=(--//SpeakText:version="$SPEAKTEXT_VERSION")
 [[ -z "${SPEAKTEXT_BUILD_NUMBER:-}" ]] || FLAGS+=(--//SpeakText:build_number="$SPEAKTEXT_BUILD_NUMBER")
 [[ -z "${SPEAKTEXT_ED_PUBLIC_KEY:-}" ]] || FLAGS+=(--//SpeakText:sparkle_public_key="$SPEAKTEXT_ED_PUBLIC_KEY")
-"$BAZEL" build //SpeakText:SpeakText //SpeakText:read_me //SpeakText:manifest "${FLAGS[@]}"
-# The app is built for another configuration than the other two, so bazel-bin
-# leads to only some of them: ask Bazel where each is.
+"$BAZEL" build //SpeakText:SpeakText //SpeakText:manifest "${FLAGS[@]}"
+# The app is built for another configuration than its fingerprint, so
+# bazel-bin leads to only one of them: ask Bazel where each is.
 output() { "$BAZEL" cquery --output=files "$1" "${FLAGS[@]}" 2>/dev/null; }
 APP_ZIP="$ROOT/$(output //SpeakText:SpeakText | grep '\.zip$')"
-READ_ME="$ROOT/$(output //SpeakText:read_me)"
 MANIFEST="$ROOT/$(output //SpeakText:manifest)"
 
 # rules_applecross's stand-ins for Apple's tools.
@@ -65,7 +64,6 @@ with zipfile.ZipFile(archive) as z:
             os.chmod(path, (mode & 0o777) or 0o644)
 PY
 APP="$STAGE/SpeakText.app"
-grep -q "Unzip SpeakText.zip" "$READ_ME" || { echo "Read Me.txt is missing the install steps" >&2; exit 1; }
 
 python3 - "$APP" "${SPEAKTEXT_VERSION:-1.0.0}" "${SPEAKTEXT_BUILD_NUMBER:-1}" "${SPEAKTEXT_ED_PUBLIC_KEY:-}" <<'PY'
 import os, plistlib, struct, sys
@@ -149,7 +147,7 @@ for CODE in "$APP" "$APP/Contents/Frameworks/Sparkle.framework/Versions/B"; do
 done
 echo "Signatures verify (rules_applecross's codesign)"
 
-cp "$APP_ZIP" "$READ_ME" "$MANIFEST" "$DIST/"
+cp "$APP_ZIP" "$MANIFEST" "$DIST/"
 chmod u+w "$DIST"/*
 ls -lh "$DIST"
 (cd "$DIST" && sha256sum SpeakText.zip SpeakText.manifest.txt)

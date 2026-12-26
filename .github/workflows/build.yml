@@ -1,5 +1,5 @@
 # Reusable build: Bazel builds SpeakText.app, which is tested, signed and
-# notarized (releases), and zipped with Read Me.txt as the download. Called by
+# notarized (releases), and zipped as the download. Called by
 # ci.yml when the app changes and by release.yml, so CI exercises the build
 # that gets released.
 name: Build
@@ -99,17 +99,13 @@ jobs:
           FLAGS=(--//SpeakText:build_number="$SPEAKTEXT_BUILD_NUMBER")
           [[ -z "$SPEAKTEXT_VERSION" ]] || FLAGS+=(--//SpeakText:version="$SPEAKTEXT_VERSION")
           [[ -z "$SPEAKTEXT_ED_PUBLIC_KEY" ]] || FLAGS+=(--//SpeakText:sparkle_public_key="$SPEAKTEXT_ED_PUBLIC_KEY")
-          bazelisk build //SpeakText:SpeakText //SpeakText:read_me "${FLAGS[@]}"
-          # Bazel's outputs: a zip of the ad-hoc signed SpeakText.app, and Read
-          # Me.txt. They are built for different configurations, so bazel-bin
-          # leads to only one of them: ask Bazel where each is.
-          output() { bazelisk cquery --output=files "$1" "${FLAGS[@]}" 2>/dev/null; }
-          APP_ZIP="$(output //SpeakText:SpeakText | grep '\.zip$')"
-          READ_ME="$(output //SpeakText:read_me)"
+          bazelisk build //SpeakText:SpeakText "${FLAGS[@]}"
+          # Bazel's output is a zip of the ad-hoc signed SpeakText.app. Ask
+          # Bazel where it is, not bazel-bin, which only leads to it when the
+          # app was the last thing built.
+          APP_ZIP="$(bazelisk cquery --output=files //SpeakText:SpeakText "${FLAGS[@]}" 2>/dev/null | grep '\.zip$')"
           rm -rf build && mkdir build
           ditto -x -k "../$APP_ZIP" build
-          cp "../$READ_ME" build/
-          cat "build/Read Me.txt"
 
       - name: Verify bundle
         run: |
@@ -157,8 +153,11 @@ jobs:
       - name: Package the download
         run: |
           rm -rf dist && mkdir dist
-          # SpeakText.app and Read Me.txt, side by side.
-          ditto -c -k --sequesterRsrc build dist/SpeakText.zip
+          # Nothing but SpeakText.app: no extended attributes either, which
+          # ditto would store in a __MACOSX folder beside it. The signature and
+          # the notarization ticket are files inside the app.
+          ditto -c -k --keepParent --norsrc --noextattr --noqtn build/SpeakText.app dist/SpeakText.zip
+          unzip -Z1 dist/SpeakText.zip | grep -v '^SpeakText\.app/' && { echo "::error::the zip holds more than the app"; exit 1; }
           ls -la dist
 
       - name: Verify the download
@@ -167,10 +166,8 @@ jobs:
         run: |
           UNZIP="$(mktemp -d)"
           ditto -x -k dist/SpeakText.zip "$UNZIP"
-          ls "$UNZIP"
           APP="$UNZIP/SpeakText.app"
           test -x "$APP/Contents/MacOS/SpeakText"
-          test -s "$UNZIP/Read Me.txt"
           codesign --verify --deep --strict "$APP"
           if [[ "$SIGNED" == true ]]; then
             # As Gatekeeper sees it once downloaded: notarized, ticket attached.

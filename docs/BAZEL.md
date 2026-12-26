@@ -33,16 +33,11 @@ are incremental.
 
 ### The download
 
-A release's download, `SpeakText.zip`, holds `SpeakText.app` and `Read Me.txt`.
-Bazel builds both parts; the workflow (`.github/workflows/build.yml`) puts
-them together, because in between it signs the app with the Developer ID
-certificate and has Apple notarize it
-(`.github/scripts/sign_and_notarize.sh`), which needs the keychain and
-Apple's service.
-
-`bazel build //SpeakText:read_me` writes `bazel-bin/SpeakText/dist/Read Me.txt`
-from `docs/INSTALL.md` and `CHANGELOG.md` (`.github/scripts/release_notes.py`);
-a version without a changelog section gets the newest section's notes.
+A release's download, `SpeakText.zip`, holds `SpeakText.app` and nothing else.
+Bazel builds the app; the workflow (`.github/workflows/build.yml`) zips it,
+because in between it signs the app with the Developer ID certificate and has
+Apple notarize it (`.github/scripts/sign_and_notarize.sh`), which needs the
+keychain and Apple's service.
 
 ### Version, build number, update key
 
@@ -93,8 +88,8 @@ without `VISIBILITY=PUBLIC`, so build pages stay private. Not tried with a key.
 |---|---|
 | `MODULE.bazel` | The build rules (apple_support, rules_swift, rules_apple, rules_python) and the three downloads below, each pinned by SHA-256. |
 | `.bazelrc` | Apple Silicon, macOS 14, optimized; BuildBuddy. |
-| `SpeakText/BUILD.bazel` | The app (one `swift_library`, one `macos_application`), `Read Me.txt` and the fingerprint. |
-| `SpeakText/packaging.bzl` | The rules for the last two. |
+| `SpeakText/BUILD.bazel` | The app (one `swift_library`, one `macos_application`) and its fingerprint. |
+| `SpeakText/packaging.bzl` | The rule for the fingerprint. |
 | `SpeakText/BuildEnvironment.plist` | What Info.plist says the app was built with, pinned. |
 | `tools/bundle_manifest.py` | Fingerprints a built app, to compare two builds. |
 | `third_party/keyboard_shortcuts/` | [KeyboardShortcuts](https://github.com/sindresorhus/KeyboardShortcuts) 2.4.0, built from source. |
