@@ -12,10 +12,6 @@ build --macos_minimum_os=14.0
 # For a debug build: --compilation_mode=dbg
 build --compilation_mode=opt
 
-# On a Mac the disk image is written by hdiutil, which works through a system
-# service: run it outside Bazel's sandbox.
-build:macos --strategy=SpeakTextDiskImage=local
-
 # ---- The toolchain: rules_applecross, on Linux and on a Mac --------------------
 # The same Swift, LLVM and Apple SDK on both, so that both build the same app.
 # (It holds toolchains for either kind of machine; each uses its own.)

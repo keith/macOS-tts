@@ -1,16 +1,14 @@
 #!/bin/bash
 set -euo pipefail
 
-# Build SpeakText and its two downloads on Linux, and check them.
+# Build SpeakText.app on Linux, and check it.
 #
 # Usage: tools/package_linux.sh
 #
-# Bazel does the building, including the downloads (//SpeakText:downloads).
-# This script adds the checks, and copies the results to
-# SpeakText/dist-linux/SpeakText.zip and SpeakText.dmg: each holds
-# SpeakText.app and Read Me.txt (the dmg also has the Applications shortcut).
-# SpeakText.manifest.txt beside them is the app's fingerprint, to compare with
-# a build from another machine (tools/bundle_manifest.py).
+# Bazel does the building. This script adds the checks, and copies the results
+# to SpeakText/dist-linux/: SpeakText.zip (SpeakText.app, ad-hoc signed),
+# Read Me.txt, and SpeakText.manifest.txt, the app's fingerprint, to compare
+# with a build from another machine (tools/bundle_manifest.py).
 #
 # Optional environment, as in the macOS workflow:
 #   SPEAKTEXT_VERSION        e.g. 1.4.1          (default: 1.0.0)
@@ -28,7 +26,13 @@ FLAGS=()
 [[ -z "${SPEAKTEXT_VERSION:-}" ]] || FLAGS+=(--//SpeakText:version="$SPEAKTEXT_VERSION")
 [[ -z "${SPEAKTEXT_BUILD_NUMBER:-}" ]] || FLAGS+=(--//SpeakText:build_number="$SPEAKTEXT_BUILD_NUMBER")
 [[ -z "${SPEAKTEXT_ED_PUBLIC_KEY:-}" ]] || FLAGS+=(--//SpeakText:sparkle_public_key="$SPEAKTEXT_ED_PUBLIC_KEY")
-"$BAZEL" build //SpeakText:SpeakText //SpeakText:downloads //SpeakText:manifest "${FLAGS[@]}"
+"$BAZEL" build //SpeakText:SpeakText //SpeakText:read_me //SpeakText:manifest "${FLAGS[@]}"
+# The app is built for another configuration than the other two, so bazel-bin
+# leads to only some of them: ask Bazel where each is.
+output() { "$BAZEL" cquery --output=files "$1" "${FLAGS[@]}" 2>/dev/null; }
+APP_ZIP="$ROOT/$(output //SpeakText:SpeakText | grep '\.zip$')"
+READ_ME="$ROOT/$(output //SpeakText:read_me)"
+MANIFEST="$ROOT/$(output //SpeakText:manifest)"
 
 # rules_applecross's stand-ins for Apple's tools.
 TOOLS="$("$BAZEL" info output_base 2>/dev/null)/external/rules_applecross++apple_cross_toolchain+apple_cross_toolchain/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin"
@@ -39,8 +43,8 @@ STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
 rm -rf "$DIST" && mkdir -p "$DIST"
 
-# Check the app as it is inside the zip download.
-python3 - "$ROOT/bazel-bin/SpeakText/dist/SpeakText.zip" "$STAGE" <<'PY'
+# Check the app as it is inside the zip.
+python3 - "$APP_ZIP" "$STAGE" <<'PY'
 import os, stat, sys, zipfile
 
 # Unpack keeping symlinks and permissions (zipfile.extractall keeps neither).
@@ -61,7 +65,7 @@ with zipfile.ZipFile(archive) as z:
             os.chmod(path, (mode & 0o777) or 0o644)
 PY
 APP="$STAGE/SpeakText.app"
-grep -q "xattr -dr com.apple.quarantine" "$STAGE/Read Me.txt" || { echo "Read Me.txt is missing the install steps" >&2; exit 1; }
+grep -q "Unzip SpeakText.zip" "$READ_ME" || { echo "Read Me.txt is missing the install steps" >&2; exit 1; }
 
 python3 - "$APP" "${SPEAKTEXT_VERSION:-1.0.0}" "${SPEAKTEXT_BUILD_NUMBER:-1}" "${SPEAKTEXT_ED_PUBLIC_KEY:-}" <<'PY'
 import os, plistlib, struct, sys
@@ -113,7 +117,8 @@ with open(os.path.join(app, "Contents/Info.plist"), "rb") as f:
 check(info.get("CFBundleShortVersionString") == version, "version is %r" % info.get("CFBundleShortVersionString"))
 check(info.get("CFBundleVersion") == build, "build number is %r" % info.get("CFBundleVersion"))
 check(info.get("SUPublicEDKey", "") == key, "update key is %r" % info.get("SUPublicEDKey"))
-check(info.get("SUFeedURL") == "http://taco.local:28411/appcast.xml", "update feed is %r" % info.get("SUFeedURL"))
+check(info.get("SUFeedURL") == "https://raw.githubusercontent.com/keith/macOS-tts/main/appcast.xml", "update feed is %r" % info.get("SUFeedURL"))
+check("NSAppTransportSecurity" not in info, "Info.plist has an App Transport Security exception")
 check(info.get("LSMinimumSystemVersion") == "14.0", "minimum macOS is %r" % info.get("LSMinimumSystemVersion"))
 check(info.get("CFBundleIdentifier") == "com.speaktext.app", "bundle id is %r" % info.get("CFBundleIdentifier"))
 
@@ -144,19 +149,7 @@ for CODE in "$APP" "$APP/Contents/Frameworks/Sparkle.framework/Versions/B"; do
 done
 echo "Signatures verify (rules_applecross's codesign)"
 
-# The disk image, where 7-Zip is there to read it (it is on GitHub's runners).
-DMG="$ROOT/bazel-bin/SpeakText/dist/SpeakText.dmg"
-if command -v 7z >/dev/null; then
-    LISTING="$(7z l "$DMG")"
-    for NEEDED in "SpeakText.app/Contents/MacOS/SpeakText" "SpeakText.app/Contents/Frameworks/Sparkle.framework/Versions/B/Sparkle" "Read Me.txt" "Applications"; do
-        grep -qF "$NEEDED" <<<"$LISTING" || { echo "The disk image has no $NEEDED" >&2; exit 1; }
-    done
-    echo "Disk image holds the app, Read Me.txt and the Applications link"
-else
-    echo "7z not installed: the disk image's contents were not checked"
-fi
-
-cp "$ROOT/bazel-bin/SpeakText/dist/SpeakText.zip" "$DMG" "$ROOT/bazel-bin/SpeakText/dist/SpeakText.manifest.txt" "$DIST/"
+cp "$APP_ZIP" "$READ_ME" "$MANIFEST" "$DIST/"
 chmod u+w "$DIST"/*
 ls -lh "$DIST"
-(cd "$DIST" && sha256sum SpeakText.zip SpeakText.dmg SpeakText.manifest.txt)
+(cd "$DIST" && sha256sum SpeakText.zip SpeakText.manifest.txt)

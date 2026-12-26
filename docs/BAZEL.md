@@ -3,9 +3,8 @@
 SpeakText is built with [Bazel](https://bazel.build). It replaced the earlier
 build (Swift Package Manager, `xcodebuild` and `bundle.sh`) in December 2026.
 
-**State:** on Linux (this branch) one `bazel build` produces the app, the disk
-image and the zip, checked as far as Linux can: architectures, permissions,
-Info.plist and signatures. Nothing built this way has been opened on a Mac
+**State:** on Linux (this branch) one `bazel build` produces the app, checked as far as Linux can:
+architectures, permissions, Info.plist and signatures. Nothing built this way has been opened on a Mac
 yet, and neither has the build on a Mac been run: no Mac was available. If
 something fails there, the error is the thing to fix.
 
@@ -23,7 +22,6 @@ as `bazel` and downloads the Bazel version named in `.bazelversion`.
 ```bash
 bazel run //SpeakText:SpeakText      # build and open the app
 bazel build //SpeakText:SpeakText    # bazel-bin/SpeakText/SpeakText.zip
-bazel build //SpeakText:downloads    # bazel-bin/SpeakText/dist/SpeakText.dmg and SpeakText.zip
 ```
 
 `SpeakText.zip` holds `SpeakText.app`, ad-hoc signed. The first build
@@ -33,23 +31,18 @@ needed, for the tools that put the bundle together and sign it and for
 Apple's Swift macros; Xcode 27 is what the toolchain expects. Later builds
 are incremental.
 
-### The downloads
+### The download
 
-`//SpeakText:downloads` builds what a release publishes
-(`SpeakText/packaging.bzl`, `tools/package.py`):
+A release's download, `SpeakText.zip`, holds `SpeakText.app` and `Read Me.txt`.
+Bazel builds both parts; the workflow (`.github/workflows/build.yml`) puts
+them together, because in between it signs the app with the Developer ID
+certificate and has Apple notarize it
+(`.github/scripts/sign_and_notarize.sh`), which needs the keychain and
+Apple's service.
 
-| Target | Output in `bazel-bin/SpeakText/dist/` | Holds |
-|---|---|---|
-| `//SpeakText:dmg` | `SpeakText.dmg` | the app, `Read Me.txt`, a link to /Applications |
-| `//SpeakText:zip` | `SpeakText.zip` | the app, `Read Me.txt` |
-| `//SpeakText:read_me` | `Read Me.txt` | the install steps and the notes of the version being built |
-
-`Read Me.txt` comes from `docs/INSTALL.md` and `CHANGELOG.md`
-(`.github/scripts/release_notes.py`); a version without a changelog section
-gets the newest section's notes.
-
-On a Mac the disk image is written by `hdiutil`, outside Bazel's sandbox
-(`.bazelrc`); on Linux, by rules_applecross's `dmg`.
+`bazel build //SpeakText:read_me` writes `bazel-bin/SpeakText/dist/Read Me.txt`
+from `docs/INSTALL.md` and `CHANGELOG.md` (`.github/scripts/release_notes.py`);
+a version without a changelog section gets the newest section's notes.
 
 ### Version, build number, update key
 
@@ -92,7 +85,7 @@ without it), and BuildBuddy announces the end of all keyless access.
   ```
 
 The settings are the ones in keith/rules_multirun and keith/bazel-spm-examples,
-without `VISIBILITY=PUBLIC`: this repository is private. Not tried with a key.
+without `VISIBILITY=PUBLIC`, so build pages stay private. Not tried with a key.
 
 ## How it is put together
 
@@ -100,8 +93,8 @@ without `VISIBILITY=PUBLIC`: this repository is private. Not tried with a key.
 |---|---|
 | `MODULE.bazel` | The build rules (apple_support, rules_swift, rules_apple, rules_python) and the three downloads below, each pinned by SHA-256. |
 | `.bazelrc` | Apple Silicon, macOS 14, optimized; BuildBuddy. |
-| `SpeakText/BUILD.bazel` | The app (one `swift_library`, one `macos_application`) and the downloads. |
-| `SpeakText/packaging.bzl`, `tools/package.py` | The rules and the program that write the zip and the disk image. |
+| `SpeakText/BUILD.bazel` | The app (one `swift_library`, one `macos_application`), `Read Me.txt` and the fingerprint. |
+| `SpeakText/packaging.bzl` | The rules for the last two. |
 | `SpeakText/BuildEnvironment.plist` | What Info.plist says the app was built with, pinned. |
 | `tools/bundle_manifest.py` | Fingerprints a built app, to compare two builds. |
 | `third_party/keyboard_shortcuts/` | [KeyboardShortcuts](https://github.com/sindresorhus/KeyboardShortcuts) 2.4.0, built from source. |
@@ -121,7 +114,8 @@ Things that are not obvious:
 - **Sparkle is Apple Silicon only here.** Its release is universal, so
   `third_party/sparkle/thin.py` keeps the arm64 code of each file when Bazel
   fetches it. Each architecture carries its own signature, so Sparkle's
-  helpers stay signed by the Sparkle project.
+  helpers stay signed by the Sparkle project until a release signs
+  everything with the Developer ID certificate.
 - **The rules_apple patch.** `apple_dynamic_framework_import` copies every
   file of a framework except its main binary without the executable bit.
   Sparkle's helpers (`Autoupdate`, `Updater.app`, two XPC services) must be
@@ -133,12 +127,12 @@ Things that are not obvious:
 This branch adds
 [rules_applecross](https://github.com/apple-cross-toolchain/rules_applecross),
 which cross-compiles for macOS from Linux: swift.org's Swift compiler, LLVM's
-linker, and clean-room versions of Apple's bundling tools (`codesign`, `dmg`,
+linker, and clean-room versions of Apple's bundling tools (`codesign`,
 `plutil`, ...). `.bazelrc` uses its compiler and linker on a Mac as well; the
 bundling tools there are Xcode's.
 
 ```bash
-bazel build //SpeakText:downloads    # the app, then bazel-bin/SpeakText/dist/SpeakText.dmg and .zip
+bazel build //SpeakText:SpeakText    # bazel-bin/SpeakText/SpeakText.zip, holding SpeakText.app
 tools/package_linux.sh               # the same, plus checks; copies to SpeakText/dist-linux/
 ```
 
@@ -151,10 +145,8 @@ cache; a rebuild after a change, well under a minute.
 
 `tools/package_linux.sh` fails if the app is not what a release should be: any
 program that is not arm64 only or not executable, a wrong Sparkle framework
-layout, missing strings, wrong version, build number, update key or feed, a
-signature that rules_applecross's `codesign --verify` rejects, or (where
-`7z` is installed to read it) a disk image without the app, `Read Me.txt` or
-the Applications link. It takes the version from `SPEAKTEXT_VERSION`,
+layout, missing strings, wrong version, build number, update key or feed,
+or a signature that rules_applecross's `codesign --verify` rejects. It takes the version from `SPEAKTEXT_VERSION`,
 `SPEAKTEXT_BUILD_NUMBER` and `SPEAKTEXT_ED_PUBLIC_KEY`, like the macOS
 workflow. CI runs it on Linux whenever the app changes.
 
@@ -196,24 +188,26 @@ platform's Info.plist is set to the SDK's version.
 ### The same bytes every time
 
 A Linux build is reproducible: the same commit and the same three flags give
-the same `SpeakText.dmg` and `SpeakText.zip`, byte for byte. Measured on
-2026-12-26: three builds from an empty Bazel output tree, in two different
-folders, gave one SHA-256 for each file.
+the same `SpeakText.app`, byte for byte. Measured on 2026-12-26, when the
+build still wrote a disk image and a zip around the app: three builds from an
+empty Bazel output tree, in two different folders, gave one SHA-256 for each.
+To compare two builds now, compare their fingerprints:
 
 ```bash
-bazel build //SpeakText:downloads --//SpeakText:version=1.4.1 --//SpeakText:build_number=91.1
-sha256sum bazel-bin/SpeakText/dist/SpeakText.dmg bazel-bin/SpeakText/dist/SpeakText.zip
+bazel build //SpeakText:manifest --//SpeakText:version=1.4.1 --//SpeakText:build_number=91.1
+sha256sum bazel-bin/SpeakText/dist/SpeakText.manifest.txt
 ```
 
-What makes it so: every compiler and tool is a pinned download, the app is
-signed ad hoc (no timestamp, no certificate), and every date in the zip and
-the disk image is fixed (1980-01-01). What it does not cover:
+What makes it so: every compiler and tool is a pinned download, and the app is
+signed ad hoc (no timestamp, no certificate). What it does not cover:
 
 - The build number is part of the app, and CI's contains the run number. To
   rebuild a release exactly, pass the build number that release has (it is in
   the app's Info.plist).
 - All three builds ran on one x86_64 machine. Another Linux machine, or an
   arm64 one, should give the same bytes but was not compared.
+- A release is signed with the Developer ID certificate and notarized after
+  the build, on a Mac: its signatures differ from any other build's.
 
 ### The same app from a Mac and from Linux
 
@@ -235,9 +229,7 @@ The first five rows are the same input on both machines. The last two are
 where a Mac still uses what is installed on it. rules_applecross writes its
 plugins and tools to produce what Xcode's produce and checks them against
 Xcode 27, so with Xcode 27 on the Mac they are meant to match; with another
-Xcode they may not. The disk image is left out of the aim: on a Mac it is
-written by `hdiutil`, whose images differ from run to run. The zip is
-written the same way on both.
+Xcode they may not.
 
 Two things make the Mac side pinned:
 
@@ -273,8 +265,7 @@ that run's Linux build.
 
 - The compiler is swift.org's Swift 6.4.0, not Xcode's. It is newer than the
   Swift that built the SDK (6.3.2), so it can read the SDK's interfaces.
-- On Linux, signing and the disk image are done by rules_applecross's tools,
-  not Apple's `codesign` and `hdiutil`.
+- On Linux, signing is done by rules_applecross's `codesign`, not Apple's.
 - On Linux the app cannot be started, so the self-test and the automatic
   update test (which the macOS workflow runs) do not run there.
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Create the Ed25519 key pair that signs SpeakText updates, and store it in GitHub.
 
-    uv run --with cryptography update-server/generate_keys.py [key-file]
+    uv run --with cryptography tools/generate_keys.py [key-file]
 
 Writes the private key to ~/sparkle_private_key.txt (or key-file), readable only
 by you, and prints the public key. Then, if you agree, it uses gh to set the

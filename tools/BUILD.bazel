@@ -1,12 +1,5 @@
 load("@rules_python//python:py_binary.bzl", "py_binary")
 
-# Writes the two downloads (see SpeakText/packaging.bzl).
-py_binary(
-    name = "package",
-    srcs = ["package.py"],
-    visibility = ["//SpeakText:__pkg__"],
-)
-
 # Fingerprints a built app, to compare builds from two machines.
 py_binary(
     name = "bundle_manifest",

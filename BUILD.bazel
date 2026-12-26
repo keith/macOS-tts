@@ -1,6 +1,6 @@
 load("@rules_python//python:py_binary.bzl", "py_binary")
 
-# What Read Me.txt in the downloads is made from (SpeakText/packaging.bzl).
+# What Read Me.txt in the download is made from (SpeakText/packaging.bzl).
 exports_files(
     [
         "CHANGELOG.md",

@@ -1,5 +1,5 @@
-"""The downloads: SpeakText.zip and SpeakText.dmg, each holding SpeakText.app
-and Read Me.txt (install steps and this version's notes)."""
+"""Read Me.txt, which goes into the download beside SpeakText.app, and the
+app's fingerprint."""
 
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 
@@ -34,74 +34,6 @@ read_me = rule(
         "_version": attr.label(default = "//SpeakText:version"),
     },
     doc = "Read Me.txt for the version being built (//SpeakText:version).",
-)
-
-def _package_args(ctx, kind, out):
-    args = ctx.actions.args()
-    args.add(kind)
-    args.add("--app", ctx.file.app)
-    args.add("--read-me", ctx.file.read_me)
-    args.add("--out", out)
-    return args
-
-def _download_zip_impl(ctx):
-    out = ctx.actions.declare_file(ctx.attr.out)
-    ctx.actions.run(
-        executable = ctx.executable._package,
-        arguments = [_package_args(ctx, "zip", out)],
-        inputs = [ctx.file.app, ctx.file.read_me],
-        outputs = [out],
-        mnemonic = "SpeakTextZip",
-        progress_message = "Writing %{output}",
-    )
-    return [DefaultInfo(files = depset([out]))]
-
-_COMMON_ATTRS = {
-    "app": attr.label(mandatory = True, allow_single_file = [".zip"], doc = "The macos_application."),
-    "out": attr.string(mandatory = True),
-    "read_me": attr.label(mandatory = True, allow_single_file = True),
-    "_package": attr.label(default = "//tools:package", cfg = "exec", executable = True),
-}
-
-download_zip = rule(
-    implementation = _download_zip_impl,
-    attrs = _COMMON_ATTRS,
-    doc = "A zip of the app and Read Me.txt.",
-)
-
-def _disk_image_impl(ctx):
-    out = ctx.actions.declare_file(ctx.attr.out)
-    args = _package_args(ctx, "dmg", out)
-    args.add("--volume-name", ctx.attr.volume_name)
-    tools = ctx.files.dmg_tool
-    if len(tools) > 1:
-        fail("dmg_tool must be one file, or none")
-    if tools:
-        args.add("--dmg-tool", tools[0])
-    ctx.actions.run(
-        executable = ctx.executable._package,
-        arguments = [args],
-        inputs = [ctx.file.app, ctx.file.read_me],
-        tools = tools,
-        outputs = [out],
-        # On a Mac this runs hdiutil, which needs to run outside the sandbox
-        # (.bazelrc: --strategy=SpeakTextDiskImage=local).
-        mnemonic = "SpeakTextDiskImage",
-        progress_message = "Writing %{output}",
-    )
-    return [DefaultInfo(files = depset([out]))]
-
-disk_image = rule(
-    implementation = _disk_image_impl,
-    attrs = _COMMON_ATTRS | {
-        "dmg_tool": attr.label(
-            cfg = "exec",
-            allow_files = True,
-            doc = "The program that writes the image, where there is no hdiutil. None: hdiutil.",
-        ),
-        "volume_name": attr.string(mandatory = True),
-    },
-    doc = "A drag-to-install disk image: the app, Read Me.txt and a link to /Applications.",
 )
 
 def _bundle_manifest_impl(ctx):

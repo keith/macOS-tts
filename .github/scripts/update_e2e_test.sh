@@ -2,12 +2,12 @@
 # End-to-end test of automatic updates, on macOS.
 #
 # From one built SpeakText.app, makes an "installed" 1.0.0 copy and a "new"
-# 99.0.0 copy, both pointing at a local update server and trusting a throwaway
-# signing key. The new copy goes in a dmg, signed and described by
-# sparkle_manifest.py exactly as a release is, and served by the real update
-# server. The installed app is then started with --update-self-test (which
-# accepts the restart prompt by itself), and the test passes only once Sparkle
-# has downloaded, verified and installed 99.0.0 in its place.
+# 99.0.0 copy, both trusting a throwaway signing key and reading an update feed
+# on this machine. The new copy is zipped beside a Read Me.txt, as a release
+# is, and appcast.py signs it and writes the feed, as a release does. The
+# installed app is then started with --update-self-test (which accepts the
+# restart prompt by itself), and the test passes only once Sparkle has
+# downloaded, verified and installed 99.0.0 in its place.
 #
 # Usage: update_e2e_test.sh <path to SpeakText.app>   (run from the repo root)
 set -euo pipefail
@@ -15,11 +15,11 @@ set -euo pipefail
 APP_SRC="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
 ROOT="$(pwd)"
 T="$(mktemp -d)"
-PORT=28411  # the update server's fixed port
+PORT=28411
 FEED="http://127.0.0.1:$PORT/appcast.xml"
 INSTALLED="$T/installed/SpeakText.app"
-# Two builds of the same commit (<commits>.<run number>), as for a
-# pre-release and the release after it: Sparkle must see the update as newer.
+# Two builds of the same commit (<commits>.<run number>), as when a release is
+# run twice: Sparkle must see the update as newer.
 OLD_BUILD=100.1
 NEW_BUILD=100.2
 SERVER_PID=""
@@ -30,7 +30,8 @@ cleanup() {
 }
 fail() {
     echo "::error::$1"
-    echo "--- update server log"; cat "$T/server.log" || true
+    echo "--- feed"; cat "$T/www/appcast.xml" || true
+    echo "--- web server log"; cat "$T/server.log" || true
     echo "--- app log"; cat "$T/app.log" || true
     echo "--- the app's update settings"
     defaults read com.speaktext.app 2>/dev/null | grep -E "SU|Sparkle" || echo "(none)"
@@ -62,28 +63,25 @@ make_app() {  # <dest .app> <version> <build>
 echo "== Installed app (1.0.0, build $OLD_BUILD) and update (99.0.0, build $NEW_BUILD)"
 make_app "$INSTALLED" 1.0.0 "$OLD_BUILD"
 make_app "$T/new/SpeakText.app" 99.0.0 "$NEW_BUILD"
-ln -s /Applications "$T/new/Applications"
-hdiutil create -quiet -volname SpeakText -srcfolder "$T/new" -fs HFS+ -format UDZO -ov "$T/SpeakText.dmg"
+echo "End-to-end test update" > "$T/new/Read Me.txt"
+mkdir "$T/www"
+ditto -c -k --sequesterRsrc "$T/new" "$T/www/SpeakText.zip"
 
-RELEASE_DIR="$T/data/releases/99.0.0"
-mkdir -p "$RELEASE_DIR"
-cp "$T/SpeakText.dmg" "$RELEASE_DIR/"
 printf -- '- End-to-end test update\n' > "$T/notes.md"
-SPARKLE_PRIVATE_KEY="$PRIVATE_KEY" "$T/venv/bin/python" "$ROOT/.github/scripts/sparkle_manifest.py" \
-    --dmg "$RELEASE_DIR/SpeakText.dmg" --version 99.0.0 --build "$NEW_BUILD" \
-    --public-key "$PUBLIC_KEY" --notes-file "$T/notes.md" --out "$RELEASE_DIR/SpeakText-update.json"
+SPARKLE_PRIVATE_KEY="$PRIVATE_KEY" "$T/venv/bin/python" "$ROOT/.github/scripts/appcast.py" add \
+    --appcast "$T/www/appcast.xml" --zip "$T/www/SpeakText.zip" --version 99.0.0 --build "$NEW_BUILD" \
+    --url "http://127.0.0.1:$PORT/SpeakText.zip" --public-key "$PUBLIC_KEY" --notes-file "$T/notes.md"
+"$T/venv/bin/python" "$ROOT/.github/scripts/appcast.py" check \
+    --appcast "$T/www/appcast.xml" --zip "$T/www/SpeakText.zip" --public-key "$PUBLIC_KEY"
 
-echo "== Update server"
-# GitHub Actions sets GITHUB_REPOSITORY for every job; this server must only
-# serve the local test release.
-GITHUB_REPOSITORY="" PUBLIC_URL="http://127.0.0.1:$PORT" DATA_DIR="$T/data" \
-    python3 "$ROOT/update-server/speaktext_update_server.py" > "$T/server.log" 2>&1 &
+echo "== Web server for the feed and the zip"
+python3 -m http.server "$PORT" --bind 127.0.0.1 --directory "$T/www" > "$T/server.log" 2>&1 &
 SERVER_PID=$!
 for _ in $(seq 1 50); do
-    curl -fsS "http://127.0.0.1:$PORT/healthz" >/dev/null 2>&1 && break
+    curl -fsS "$FEED" >/dev/null 2>&1 && break
     sleep 0.2
 done
-curl -fsS "$FEED" || fail "update server did not serve the appcast"
+curl -fsS "$FEED" || fail "the feed is not being served"
 
 echo "== Start the installed app and wait for it to update itself"
 "$INSTALLED/Contents/MacOS/SpeakText" --update-self-test > "$T/app.log" 2>&1 &
@@ -99,7 +97,7 @@ echo "--- app log"; cat "$T/app.log"
 
 VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$INSTALLED/Contents/Info.plist")"
 codesign --verify --deep --strict "$INSTALLED" || fail "the updated app's code signature is invalid"
-grep -q "GET /downloads/99.0.0/SpeakText.dmg" "$T/server.log" || fail "the dmg was not downloaded from the update server"
+grep -q "GET /SpeakText.zip" "$T/server.log" || fail "the zip was not downloaded from the feed's address"
 echo "Updated in place to $VERSION (build $BUILD); signature valid."
 
 # Sparkle relaunches the app after installing; give it a moment and check.
@@ -112,5 +110,5 @@ if pgrep -f "$INSTALLED/Contents/MacOS/SpeakText" >/dev/null; then
 else
     fail "the updated app did not relaunch"
 fi
-echo "### Automatic update end-to-end test passed: 1.0.0 updated itself to $VERSION through the update server" \
+echo "### Automatic update end-to-end test passed: 1.0.0 updated itself to $VERSION from a signed zip" \
     >> "${GITHUB_STEP_SUMMARY:-/dev/null}"

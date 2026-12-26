@@ -1,14 +1,7 @@
-# Publishes a GitHub release whose downloads are SpeakText.dmg and
-# SpeakText.zip. Two ways to trigger it:
-#
-#   1. Actions tab -> Release -> "Run workflow": pick the branch, enter a
-#      version like 1.2.0. The tag v1.2.0 is created on that branch's latest
-#      commit when the release is published.
-#   2. Push a tag: git tag v1.2.0 && git push origin v1.2.0
-#
-# Versions with a hyphen (1.2.0-beta.1) are published as pre-releases.
-# The release is created as a draft, its downloads are verified, and only then
-# is it published (see .github/scripts/publish-release.sh).
+# Publishes a GitHub release with SpeakText.zip (signed and notarized), and
+# adds the version to appcast.xml on main, which is how installed copies find
+# it. Start it from Actions -> Release -> Run workflow with a version such as
+# 1.2.0, or by pushing the tag v1.2.0. AGENTS.md has the one-time setup.
 name: Release
 
 on:
@@ -17,12 +10,12 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Version to release, without the "v" (e.g. 1.2.0 or 1.2.0-beta.1)
+        description: Version to release, without the "v" (e.g. 1.2.0)
         required: true
         type: string
 
 concurrency:
-  group: release-${{ inputs.version || github.ref_name }}
+  group: release
   cancel-in-progress: false
 
 permissions:
@@ -46,14 +39,24 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           INPUT_VERSION: ${{ inputs.version }}
-          HAS_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY != '' }}
           SPARKLE_PUBLIC_KEY: ${{ vars.SPARKLE_PUBLIC_KEY }}
+          HAS_SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY != '' }}
+          HAS_DEVELOPER_ID_P12: ${{ secrets.DEVELOPER_ID_P12 != '' }}
+          HAS_DEVELOPER_ID_P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD != '' }}
+          HAS_NOTARY_KEY: ${{ secrets.NOTARY_KEY != '' }}
+          HAS_NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID != '' }}
+          HAS_NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID != '' }}
         run: |
-          # Every release must be installable by automatic updates: without the
-          # keys the app would have no updater, and installed copies couldn't
-          # move past it. Fail now rather than after the build.
-          if [[ "$HAS_PRIVATE_KEY" != true || -z "$SPARKLE_PUBLIC_KEY" ]]; then
-            echo "::error::The SPARKLE_PRIVATE_KEY secret and SPARKLE_PUBLIC_KEY variable must both be set: run update-server/generate_keys.py (see update-server/README.md)."
+          # Fail now rather than after the build: a release must be signed for
+          # Gatekeeper and for automatic updates, and needs notes.
+          MISSING=()
+          [[ -n "$SPARKLE_PUBLIC_KEY" ]] || MISSING+=("SPARKLE_PUBLIC_KEY (variable)")
+          for NAME in SPARKLE_PRIVATE_KEY DEVELOPER_ID_P12 DEVELOPER_ID_P12_PASSWORD NOTARY_KEY NOTARY_KEY_ID NOTARY_ISSUER_ID; do
+            HAS="HAS_$NAME"
+            [[ "${!HAS}" == true ]] || MISSING+=("$NAME")
+          done
+          if (( ${#MISSING[@]} )); then
+            echo "::error::Not set in the repository: ${MISSING[*]}. See \"Releasing\" in AGENTS.md."
             exit 1
           fi
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
@@ -66,11 +69,10 @@ jobs:
           else
             VERSION="${GITHUB_REF_NAME#v}"
           fi
-          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?(-[0-9A-Za-z.]+)?$ ]]; then
-            echo "::error::'$VERSION' is not a version like 1.2.3 or 1.2.3-beta.1"
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::'$VERSION' is not a version like 1.2.3"
             exit 1
           fi
-          # Every release needs notes: fail now rather than after the build.
           python3 .github/scripts/release_notes.py check "$VERSION"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
@@ -81,9 +83,9 @@ jobs:
     uses: ./.github/workflows/build.yml
     with:
       version: ${{ needs.version.outputs.version }}
+      sign: true
       artifact-name: SpeakText-release
-    secrets:
-      BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
+    secrets: inherit
 
   publish:
     name: Publish GitHub release
@@ -92,6 +94,11 @@ jobs:
     permissions:
       contents: write
       actions: write  # to delete the build artifact afterwards
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      TAG: ${{ needs.version.outputs.tag }}
+      SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+      SPARKLE_PUBLIC_KEY: ${{ vars.SPARKLE_PUBLIC_KEY }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -106,37 +113,47 @@ jobs:
           name: SpeakText-release
           path: dist
 
-      # For a manual run the tag does not exist yet: the draft targets this
-      # commit, and GitHub creates the tag when the draft is published. Tags
-      # created with the workflow token do not re-trigger this workflow.
-      # Sign the dmg for automatic updates and describe it for the update server.
-      # Skipped (with a warning) until the SPARKLE_PRIVATE_KEY secret is set.
-      - name: Sign update
+      # Signs the zip for Sparkle and writes the feed with this version in
+      # it. Before publishing, so a wrong key stops the release; the feed is
+      # pushed afterwards, once the download it points to exists.
+      - name: Add the version to the update feed
         env:
-          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
-          SPARKLE_PUBLIC_KEY: ${{ vars.SPARKLE_PUBLIC_KEY }}
-          VERSION: ${{ needs.version.outputs.version }}
           BUILD: ${{ needs.build.outputs.build-number }}
         run: |
-          if [[ -z "$SPARKLE_PRIVATE_KEY" || -z "$SPARKLE_PUBLIC_KEY" ]]; then
-            echo "::error::SPARKLE_PRIVATE_KEY and SPARKLE_PUBLIC_KEY must both be set (see update-server/README.md)."
-            exit 1
-          fi
           python3 -m venv /tmp/sign && /tmp/sign/bin/pip install --quiet cryptography
-          python3 .github/scripts/release_notes.py notes "$VERSION" > update-notes.md
+          git fetch --quiet --depth 1 origin main
+          git show FETCH_HEAD:appcast.xml > /tmp/appcast.xml
+          python3 .github/scripts/release_notes.py notes "$VERSION" > /tmp/update-notes.md
           MIN_SYSTEM="$(python3 -c "import plistlib; print(plistlib.load(open('SpeakText/Info.plist','rb'))['LSMinimumSystemVersion'])")"
-          /tmp/sign/bin/python .github/scripts/sparkle_manifest.py \
-            --dmg dist/SpeakText.dmg --version "$VERSION" --build "$BUILD" --min-system "$MIN_SYSTEM" \
-            --public-key "$SPARKLE_PUBLIC_KEY" --notes-file update-notes.md --out dist/SpeakText-update.json
+          /tmp/sign/bin/python .github/scripts/appcast.py add --appcast /tmp/appcast.xml --zip dist/SpeakText.zip \
+            --version "$VERSION" --build "$BUILD" --min-system "$MIN_SYSTEM" --public-key "$SPARKLE_PUBLIC_KEY" \
+            --notes-file /tmp/update-notes.md \
+            --url "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/SpeakText.zip"
 
-      - name: Publish release with downloads
+      # For a manual run the tag does not exist yet: the draft targets this
+      # commit, and GitHub creates the tag when the draft is published. Tags
+      # created with the workflow token do not start this workflow again.
+      - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ needs.version.outputs.version }}
-          TAG: ${{ needs.version.outputs.tag }}
         run: |
           python3 .github/scripts/release_notes.py markdown "$VERSION" > release-notes.md
           bash .github/scripts/publish-release.sh publish "$TAG" "$VERSION" dist release-notes.md
+
+      # From here installed copies see the update. A push made with the
+      # workflow token starts no CI run.
+      - name: Publish the update feed (appcast.xml on main)
+        run: |
+          # The published zip is this one: publish-release.sh compared checksums.
+          /tmp/sign/bin/python .github/scripts/appcast.py check --appcast /tmp/appcast.xml --zip dist/SpeakText.zip --public-key "$SPARKLE_PUBLIC_KEY"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch --quiet --depth 1 origin main
+          git checkout --quiet -B appcast FETCH_HEAD
+          cp /tmp/appcast.xml appcast.xml
+          git commit --quiet -m "Appcast: SpeakText $VERSION" appcast.xml
+          git push origin HEAD:main
+          echo "### appcast.xml on main now lists $VERSION" >> "$GITHUB_STEP_SUMMARY"
 
       # Free the Actions storage the hand-off used, whether or not this worked.
       - name: Delete the build artifact

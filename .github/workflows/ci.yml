@@ -36,7 +36,7 @@ jobs:
         run: |
           # Paths that end up in (or build) the .app. The Python worker is
           # embedded in Swift (EmbeddedScript.swift), so its edits count there.
-          APP_PATHS=(SpeakText ':(exclude)SpeakText/python' ':(exclude,glob)SpeakText/**/*.md' third_party tools MODULE.bazel MODULE.bazel.lock BUILD.bazel .bazelrc .bazelversion .github/workflows/build.yml .github/scripts/update_e2e_test.sh)
+          APP_PATHS=(SpeakText ':(exclude)SpeakText/python' ':(exclude,glob)SpeakText/**/*.md' third_party tools MODULE.bazel MODULE.bazel.lock BUILD.bazel .bazelrc .bazelversion .github/workflows/build.yml .github/scripts/update_e2e_test.sh .github/scripts/appcast.py)
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]] || ! git cat-file -e "${BEFORE:-0000}^{commit}" 2>/dev/null; then
             echo "app=true" >> "$GITHUB_OUTPUT"; echo "Building the app (manual run, or no earlier commit to compare)"
           elif git diff --quiet "$BEFORE" "$GITHUB_SHA" -- "${APP_PATHS[@]}"; then
@@ -58,8 +58,11 @@ jobs:
         working-directory: SpeakText
         run: python3 -m unittest discover -s python -v
 
-      - name: Update server tests
-        run: pip install --quiet cryptography && python3 -m unittest discover -s update-server -v
+      - name: Appcast tests (update signing and the feed)
+        run: pip install --quiet cryptography && python3 -m unittest discover -s .github/scripts -v
+
+      - name: The update feed is well-formed
+        run: python3 -c 'import xml.etree.ElementTree as ET; ET.parse("appcast.xml")'
 
       - name: Changelog parses
         run: python3 .github/scripts/release_notes.py markdown 0 --fallback-latest > /dev/null

@@ -88,7 +88,6 @@ def text(version, fallback):
     v, body = notes_for(version, fallback)
     md = (
         f"# SpeakText {v}\n\n"
-        "Thanks for downloading SpeakText. Start with the install steps below.\n\n"
         f"## How to install\n\n{install_body()}\n\n"
         f"## What's new in {v}\n\n{body}\n"
     )

@@ -3,8 +3,6 @@ SpeakText/build/
 SpeakText/dist/
 __pycache__/
 *.pyc
-update-server/.env
-update-server/data/
 sparkle_private_key.txt
 
 # Bazel
