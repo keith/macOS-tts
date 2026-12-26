@@ -100,10 +100,15 @@ jobs:
           [[ -z "$SPEAKTEXT_VERSION" ]] || FLAGS+=(--//SpeakText:version="$SPEAKTEXT_VERSION")
           [[ -z "$SPEAKTEXT_ED_PUBLIC_KEY" ]] || FLAGS+=(--//SpeakText:sparkle_public_key="$SPEAKTEXT_ED_PUBLIC_KEY")
           bazelisk build //SpeakText:SpeakText //SpeakText:read_me "${FLAGS[@]}"
-          # Bazel's outputs: a zip of the ad-hoc signed SpeakText.app, and Read Me.txt.
+          # Bazel's outputs: a zip of the ad-hoc signed SpeakText.app, and Read
+          # Me.txt. They are built for different configurations, so bazel-bin
+          # leads to only one of them: ask Bazel where each is.
+          output() { bazelisk cquery --output=files "$1" "${FLAGS[@]}" 2>/dev/null; }
+          APP_ZIP="$(output //SpeakText:SpeakText | grep '\.zip$')"
+          READ_ME="$(output //SpeakText:read_me)"
           rm -rf build && mkdir build
-          ditto -x -k ../bazel-bin/SpeakText/SpeakText.zip build
-          cp "../bazel-bin/SpeakText/dist/Read Me.txt" build/
+          ditto -x -k "../$APP_ZIP" build
+          cp "../$READ_ME" build/
           cat "build/Read Me.txt"
 
       - name: Verify bundle
