@@ -82,6 +82,8 @@ jobs:
     with:
       version: ${{ needs.version.outputs.version }}
       artifact-name: SpeakText-release
+    secrets:
+      BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
 
   publish:
     name: Publish GitHub release

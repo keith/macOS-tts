@@ -29,6 +29,7 @@ The app is built with [Bazel](https://bazel.build). You need Xcode (the full app
 ```bash
 bazel run //SpeakText:SpeakText      # build and open the app
 bazel build //SpeakText:SpeakText    # build bazel-bin/SpeakText/SpeakText.zip
+bazel build //SpeakText:downloads    # build the release downloads: bazel-bin/SpeakText/dist/SpeakText.dmg and .zip
 ```
 
 The zip holds `SpeakText.app`: an Apple Silicon build, ad-hoc signed, with Sparkle, the keyboard shortcut strings and the `uv` Python package manager inside. To install it:
@@ -37,7 +38,7 @@ The zip holds `SpeakText.app`: an Apple Silicon build, ad-hoc signed, with Spark
 unzip -o bazel-bin/SpeakText/SpeakText.zip -d /Applications
 ```
 
-This branch also builds the app on Linux, against Apple's macOS SDK: `tools/package_linux.sh` (see [docs/BAZEL.md](docs/BAZEL.md#building-on-linux)).
+This branch also builds all of it on Linux, where the same two commands work with nothing to set up first: Bazel downloads the compilers and Apple's macOS SDK. `tools/package_linux.sh` adds checks. See [docs/BAZEL.md](docs/BAZEL.md#building-on-linux).
 
 A plain build is version 1.0.0 with automatic updates off. Releases set the version, build number and update key with flags; see [docs/BAZEL.md](docs/BAZEL.md), which also covers how the dependencies are set up.
 
@@ -94,7 +95,7 @@ SpeakText updates itself with [Sparkle](https://sparkle-project.org) from a priv
 
 - **CI** (`.github/workflows/ci.yml`) is built to spend as few macOS minutes as possible, since GitHub bills them at ten times Linux minutes.
   - **Every push and pull request:** the Python worker and update server tests, the embedded-script check, and changelog, script and workflow syntax checks, on Linux.
-  - **Only when something that goes into the app changed** (Swift code, `Info.plist`, the Bazel files, `third_party/`): the macOS 15 Apple Silicon build. It checks that every executable is arm64 only, that the `.dmg` mounts, and that both downloads contain a validly signed app that launches and can update itself. CI keeps no downloads or caches, to stay within the free Actions storage; get the app from a release. To build anyway, use Actions → **CI** → **Run workflow**.
+  - **Only when something that goes into the app changed** (Swift code, `Info.plist`, the Bazel files, `third_party/`): the macOS 15 Apple Silicon build. It checks that every executable is arm64 only, that the `.dmg` mounts, and that both downloads contain a validly signed app that launches and can update itself. CI keeps no downloads or caches at GitHub, to stay within the free Actions storage; get the app from a release. With a `BUILDBUDDY_API_KEY` repository secret, Bazel's build results are cached at [BuildBuddy](https://www.buildbuddy.io) instead (see [docs/BAZEL.md](docs/BAZEL.md#buildbuddy)); without one, every run builds from nothing. To build anyway, use Actions → **CI** → **Run workflow**.
 - **Release** (`.github/workflows/release.yml`) publishes a GitHub release whose downloads are `SpeakText.dmg`, `SpeakText.zip` and `SHA256SUMS`. Trigger it either way:
   - **From GitHub:** Actions → **Release** → **Run workflow**. Pick the branch, enter a version such as `1.1.0`, and run. The `v1.1.0` tag is created on that branch's latest commit when the release is published. The run fails up front if the tag already exists.
   - **From git:** `git tag v1.1.0 && git push origin v1.1.0`

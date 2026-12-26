@@ -307,9 +307,10 @@
     },
     "@@rules_applecross+//toolchain:extensions.bzl%apple_cross_toolchain": {
       "general": {
-        "bzlTransitiveDigest": "u5HeHWAQrncp22kk+0wAGlTt6oF0GS2GXVNcZ/5BDes=",
-        "usagesDigest": "jXAqv+cO+k0QFTNHyBQyooQkjjX9a6EZ9pkcXC5DfWQ=",
+        "bzlTransitiveDigest": "j6Es1Ilq9ahBlIh4hi0RghTTNqIBzkOfoCtV1dfJNO8=",
+        "usagesDigest": "2Ad5jEeelmHdpGU7dVmrU3/tMgATubmONjcPPj7iKUI=",
         "recordedInputs": [
+          "REPO_MAPPING:,speaktext_apple_sdk +apple_sdk+speaktext_apple_sdk",
           "REPO_MAPPING:rules_applecross+,bazel_tools bazel_tools",
           "REPO_MAPPING:rules_applecross+,rules_swift rules_swift+",
           "REPO_MAPPING:rules_swift+,bazel_skylib bazel_skylib+"
@@ -342,7 +343,8 @@
           "apple_cross_toolchain": {
             "repoRuleId": "@@rules_applecross+//toolchain:apple_cross_toolchain.bzl%apple_cross_toolchain",
             "attributes": {
-              "apple_sdk_path": ".apple-sdk",
+              "apple_sdk_path": "",
+              "apple_sdk_label": "@@+apple_sdk+speaktext_apple_sdk//:sdk/.complete",
               "apple_sdk_urls": [],
               "apple_sdk_sha256": "",
               "apple_sdk_strip_prefix": "",

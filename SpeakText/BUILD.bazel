@@ -1,6 +1,7 @@
 load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
 load("@build_bazel_rules_apple//apple:macos.bzl", "macos_application")
 load("@rules_swift//swift:swift.bzl", "swift_library")
+load(":packaging.bzl", "disk_image", "download_zip", "read_me")
 load(":stamp.bzl", "stamp_plist")
 
 # Per-build values, set on the command line (see stamp.bzl). Releases set all
@@ -46,4 +47,48 @@ macos_application(
     resources = ["@uv_macos_arm64//:uv"],
     visibility = ["//visibility:public"],
     deps = [":SpeakTextLib"],
+)
+
+# ---- The downloads ------------------------------------------------------------
+# bazel build //SpeakText:downloads
+#   bazel-bin/SpeakText/dist/SpeakText.dmg and SpeakText.zip
+
+read_me(
+    name = "read_me",
+    out = "dist/Read Me.txt",
+)
+
+download_zip(
+    name = "zip",
+    out = "dist/SpeakText.zip",
+    app = ":SpeakText",
+    read_me = ":read_me",
+)
+
+# On Linux the image is written by rules_applecross's `dmg`; on a Mac, by
+# hdiutil. dmg_tool is built for the machine that runs the build, so this
+# select() is about that machine, not about macOS (what the app is built for).
+filegroup(
+    name = "dmg_tool",
+    srcs = select({
+        "@platforms//os:linux": ["@apple_cross_toolchain//:Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/dmg"],
+        "//conditions:default": [],
+    }),
+)
+
+disk_image(
+    name = "dmg",
+    out = "dist/SpeakText.dmg",
+    app = ":SpeakText",
+    dmg_tool = ":dmg_tool",
+    read_me = ":read_me",
+    volume_name = "SpeakText",
+)
+
+filegroup(
+    name = "downloads",
+    srcs = [
+        ":dmg",
+        ":zip",
+    ],
 )

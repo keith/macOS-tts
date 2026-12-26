@@ -1,0 +1,4 @@
+exports_files([
+    "apple_sdk.bzl",
+    "fixup.py",
+])

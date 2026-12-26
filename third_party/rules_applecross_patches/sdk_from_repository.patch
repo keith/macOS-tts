@@ -1,0 +1,53 @@
+diff --git a/toolchain/apple_cross_toolchain.bzl b/toolchain/apple_cross_toolchain.bzl
+--- a/toolchain/apple_cross_toolchain.bzl
++++ b/toolchain/apple_cross_toolchain.bzl
+@@ -504,12 +504,19 @@ def _use_local_xcode(rctx):
+     developer_dir, _ = _find_local_developer_dir(rctx)
+     if developer_dir:
+         return True
+-    return not (rctx.attr.apple_sdk_path or rctx.attr.apple_sdk_urls or rctx.attr.xcode_xip_urls)
++    return not (rctx.attr.apple_sdk_label or rctx.attr.apple_sdk_path or rctx.attr.apple_sdk_urls or rctx.attr.xcode_xip_urls)
+ 
+ def _materialize_apple_sdks(rctx, cpu):
+     """Populates the repository's Xcode.app tree from the configured source."""
+     if _use_local_xcode(rctx):
+         _link_local_xcode(rctx, _local_developer_dir(rctx), cpu)
++    elif rctx.attr.apple_sdk_label:
++        # A tree another repository rule assembled: hardlink copy, as for a
++        # pre-extracted apple_sdk_path.
++        apple_sdk_dir = rctx.path(rctx.attr.apple_sdk_label).dirname
++        result = rctx.execute(["bash", "-c", "cp -al '" + str(apple_sdk_dir) + "/.' ."])
++        if result.return_code != 0:
++            fail("Could not copy the Apple SDK tree from {}: {}".format(apple_sdk_dir, result.stderr))
+     elif rctx.attr.apple_sdk_path:
+         apple_sdk_local = rctx.workspace_root.get_child(rctx.attr.apple_sdk_path)
+         if rctx.execute(["test", "-d", str(apple_sdk_local)]).return_code == 0:
+@@ -878,6 +885,9 @@ apple_cross_toolchain = repository_rule(
+         "apple_sdk_path": attr.string(
+             doc = "Workspace-relative path to a local Apple SDK tarball or pre-extracted directory.",
+         ),
++        "apple_sdk_label": attr.label(
++            doc = "A file in the top folder of a pre-extracted Apple SDK tree that another repository holds (the folder with Xcode.app in it).",
++        ),
+         "local_xcode": attr.bool(
+             default = False,
+             doc = """\
+diff --git a/toolchain/extensions.bzl b/toolchain/extensions.bzl
+--- a/toolchain/extensions.bzl
++++ b/toolchain/extensions.bzl
+@@ -72,6 +72,7 @@ def _apple_cross_toolchain_impl(module_ctx):
+             kwargs = {
+                 "name": config.name,
+                 "apple_sdk_path": config.apple_sdk_path,
++                "apple_sdk_label": config.apple_sdk_label,
+                 "apple_sdk_urls": config.apple_sdk_urls,
+                 "apple_sdk_sha256": config.apple_sdk_sha256,
+                 "apple_sdk_strip_prefix": config.apple_sdk_strip_prefix,
+@@ -114,6 +115,7 @@ _configure_tag = tag_class(
+     attrs = {
+         "name": attr.string(mandatory = True),
+         "apple_sdk_path": attr.string(),
++        "apple_sdk_label": attr.label(),
+         "apple_sdk_urls": attr.string_list(),
+         "apple_sdk_sha256": attr.string(),
+         "apple_sdk_strip_prefix": attr.string(),

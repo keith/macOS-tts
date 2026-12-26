@@ -8,6 +8,9 @@
 
 --fallback-latest uses the newest changelog section when VERSION has none
 (for CI and dry-run builds, whose versions are not real releases).
+
+The Bazel build passes --changelog=FILE, --install=FILE and --out=FILE; without
+them the two documents are read from this repository and the result is printed.
 """
 import pathlib
 import re
@@ -93,20 +96,36 @@ def text(version, fallback):
 
 
 def main():
+    global CHANGELOG, INSTALL
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     fallback = "--fallback-latest" in sys.argv
+    out = None
+    for option in sys.argv[1:]:
+        if option.startswith("--changelog="):
+            CHANGELOG = pathlib.Path(option.split("=", 1)[1])
+        elif option.startswith("--install="):
+            INSTALL = pathlib.Path(option.split("=", 1)[1])
+        elif option.startswith("--out="):
+            out = pathlib.Path(option.split("=", 1)[1])
+        elif option.startswith("--") and option != "--fallback-latest":
+            sys.exit(f"Unknown option: {option}\n\n{__doc__}")
     if len(args) != 2 or args[0] not in ("check", "markdown", "text", "notes"):
         sys.exit(__doc__)
     command, version = args[0], args[1].removeprefix("v")
     if command == "check":
         v, _ = notes_for(version, False)
         print(f"CHANGELOG.md has notes for {v}")
-    elif command == "notes":
-        sys.stdout.write(notes_for(version, fallback)[1] + "\n")
+        return
+    if command == "notes":
+        result = notes_for(version, fallback)[1] + "\n"
     elif command == "markdown":
-        sys.stdout.write(markdown(version, fallback))
+        result = markdown(version, fallback)
     else:
-        sys.stdout.write(text(version, fallback))
+        result = text(version, fallback)
+    if out:
+        out.write_text(result)
+    else:
+        sys.stdout.write(result)
 
 
 if __name__ == "__main__":

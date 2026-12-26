@@ -1,0 +1,7 @@
+# Changes to rules_applecross that MODULE.bazel applies.
+#
+#   sdk_from_repository.patch  Adds apple_sdk_label, so the Apple SDK tree can
+#                              come from another repository rule (ours
+#                              downloads it: //third_party/apple_sdk) instead
+#                              of a folder someone has to prepare first.
+exports_files(glob(["*.patch"]))

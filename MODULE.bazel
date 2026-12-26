@@ -4,7 +4,7 @@
 
 On a Mac the build uses the installed Xcode through apple_support, rules_swift
 and rules_apple. On Linux it cross-compiles with rules_applecross against
-Apple's macOS SDK (run tools/fetch_apple_sdk.sh first). docs/BAZEL.md explains
+Apple's macOS SDK, which Bazel downloads. docs/BAZEL.md explains
 the pieces.
 """
 
@@ -18,6 +18,9 @@ bazel_dep(name = "platforms", version = "1.1.0")
 bazel_dep(name = "apple_support", version = "2.13.0")
 bazel_dep(name = "rules_swift", version = "4.2.2")
 bazel_dep(name = "rules_cc", version = "0.2.29")
+
+# For the packaging tools (tools/, .github/scripts/release_notes.py).
+bazel_dep(name = "rules_python", version = "1.8.0")
 
 bazel_dep(name = "rules_apple", version = "5.3.1", repo_name = "build_bazel_rules_apple")
 single_version_override(
@@ -54,6 +57,9 @@ bazel_dep(name = "rules_applecross", version = "0.0.3")
 git_override(
     module_name = "rules_applecross",
     commit = "480e169a1a693aa7e122dc9b07a8e889d42dd90e",
+    patch_strip = 1,
+    # Lets the SDK tree come from the repository rule below.
+    patches = ["//third_party/rules_applecross_patches:sdk_from_repository.patch"],
     remote = "https://github.com/apple-cross-toolchain/rules_applecross.git",
 )
 
@@ -73,11 +79,34 @@ apple_cross_toolchain.swift(
     swift_version = "6.4.0",
 )
 
-# The Apple SDK tree: .apple-sdk/, which tools/fetch_apple_sdk.sh assembles
-# around Apple's macOS SDK from the Command Line Tools package.
+# The Apple SDK tree, which Bazel downloads and assembles around Apple's macOS
+# SDK from the Command Line Tools package (the same download as hermetic-llvm
+# uses). See third_party/apple_sdk/apple_sdk.bzl.
+apple_sdk = use_repo_rule("//third_party/apple_sdk:apple_sdk.bzl", "apple_sdk")
+
+apple_sdk(
+    name = "speaktext_apple_sdk",
+    frame_sha256 = "ab3cbd0d1c1f4435b3d69e1c70a2154ede8f1cc1c36a3570e8332a248c72c673",
+    frame_urls = ["https://github.com/apple-cross-toolchain/apple-sdk-gen/releases/download/0.0.5/stub-sdks-27.0.tar.zst"],
+    macos_sdk_pkg_sha256 = "debe353b27a13cd678b26ab216a040acf07b62c0639d8ac522df4ca07d121eb2",
+    macos_sdk_pkg_urls = [
+        "https://swcdn.apple.com/content/downloads/33/19/140-17812-A_21ZLMMLY4E/zu3xwktttpoe71qiawhzgzvqss6rovawsa/CLTools_macOSNMOS_SDK.pkg",
+        "https://web.archive.org/web/20260902184416id_/https://swcdn.apple.com/content/downloads/33/19/140-17812-A_21ZLMMLY4E/zu3xwktttpoe71qiawhzgzvqss6rovawsa/CLTools_macOSNMOS_SDK.pkg",
+    ],
+    macos_sdk_version = "26.5",
+    pkgutil_sha256 = {
+        "aarch64": "5f6bcc5a806902de3e6564675bb9a75cdcbc6167af05e0c888b9930b8890b2e1",
+        "x86_64": "418a27a0ab8ecf46e2e00bd4381efc0bcb54c28312261c4f36114842e5ecb20e",
+    },
+    pkgutil_urls = {
+        "aarch64": "https://github.com/hermeticbuild/hermetic-llvm/releases/download/prebuilts-extras-20260429/toolchain-extra-prebuilts-20260429-linux-arm64-musl.tar.zst",
+        "x86_64": "https://github.com/hermeticbuild/hermetic-llvm/releases/download/prebuilts-extras-20260429/toolchain-extra-prebuilts-20260429-linux-amd64-musl.tar.zst",
+    },
+)
+
 apple_cross_toolchain.configure(
     name = "apple_cross_toolchain",
-    apple_sdk_path = ".apple-sdk",
+    apple_sdk_label = "@speaktext_apple_sdk//:sdk/.complete",
     swift_tools = {
         "aarch64": "@applecross_swift_ubuntu24.04-aarch64//:tools",
         "x86_64": "@applecross_swift_ubuntu24.04//:tools",
