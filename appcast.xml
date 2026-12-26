@@ -4,5 +4,23 @@
     <title>SpeakText</title>
     <link>https://raw.githubusercontent.com/keith/macOS-tts/main/appcast.xml</link>
     <description>SpeakText updates</description>
+    <item>
+      <title>SpeakText 1.5.0</title>
+      <pubDate>Sat, 26 Dec 2026 23:49:34 +0000</pubDate>
+      <sparkle:version>100.8</sparkle:version>
+      <sparkle:shortVersionString>1.5.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[<ul>
+<li><b>The download is a zip.</b> Unzip it and drag SpeakText to Applications. The first launch still needs the Terminal command in the install steps.</li>
+<li><b>Install this one by hand; later ones arrive by themselves.</b> Updates now come from GitHub, which earlier versions don&#x27;t check. From this version on, SpeakText downloads updates in the background and asks whether to restart.</li>
+<li><b>The macOS voices are removed.</b> If you used one, SpeakText switches to Kokoro.</li>
+<li><b>Clearer Settings.</b> The two voice models now say what choosing each means, and the &quot;Speed / Quality&quot; slider is now &quot;Speaking Speed&quot;, which is all it changes.</li>
+<li><b>Libra-TTS and KittenTTS 2 are removed.</b> If you used one, SpeakText switches back to Kokoro, and their downloaded files (often a few GB) are deleted to free the space. Kokoro and Phonon remain.</li>
+<li><b>Installing a model now downloads all of it.</b> The install finishes by speaking a short test sentence (silently), so the model weights and voice files are fetched then, and your first real sentence starts right away.</li>
+<li><b>More disk space back.</b> SpeakText now also deletes the downloads of every engine it used to offer (Pocket TTS, Supertonic, Qwen3-TTS, Chatterbox, Dia, Bark and others), which could add up to many GB.</li>
+<li>SpeakText is now built for Apple Silicon Macs only, through and through: the Intel code that came with the update framework is gone, which makes the download a little smaller.</li>
+</ul>]]></description>
+      <enclosure url="https://github.com/keith/macOS-tts/releases/download/v1.5.0/SpeakText.zip" length="15302492" type="application/octet-stream" sparkle:edSignature="mI4MJBCuedf5WE5t55Xt0RDuiKEw8LILxHVEXPdiU/yyZnp7z6+QA680GdPedfBORxNq34lAJF2kW6JLnJKdCw=="/>
+    </item>
   </channel>
 </rss>
