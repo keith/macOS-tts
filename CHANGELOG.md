@@ -1,8 +1,8 @@
 # Changelog
 
 Each release's notes. The release workflow puts the notes for the version
-being released on its GitHub release page and in the "Read Me.txt" inside the
-download, and refuses to release a version that has no section here.
+being released on its GitHub release page, and refuses to release a version
+that has no section here.
 
 ## 1.4.1
 

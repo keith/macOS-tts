@@ -11,7 +11,7 @@ SpeakText is a macOS app (SwiftUI, Apple Silicon only, macOS 14+) that speaks te
 | `SpeakText/BUILD.bazel`, `MODULE.bazel`, `third_party/` | The Bazel build and its pinned dependencies (KeyboardShortcuts, Sparkle, uv). |
 | `.github/workflows/`, `.github/scripts/` | CI and releases. |
 | `appcast.xml` | The update feed installed copies read. Written by the release workflow; don't edit it by hand. |
-| `CHANGELOG.md`, `docs/INSTALL.md` | Release notes and install steps. Both go onto the release page and into `Read Me.txt` in the download. |
+| `CHANGELOG.md`, `docs/INSTALL.md` | Release notes and install steps. Both go onto the release page. |
 
 ## Building and testing
 

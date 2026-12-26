@@ -3,8 +3,8 @@
 #
 # From one built SpeakText.app, makes an "installed" 1.0.0 copy and a "new"
 # 99.0.0 copy, both trusting a throwaway signing key and reading an update feed
-# on this machine. The new copy is zipped beside a Read Me.txt, as a release
-# is, and appcast.py signs it and writes the feed, as a release does. The
+# on this machine. The new copy is zipped as a release is, and appcast.py
+# signs it and writes the feed, as a release does. The
 # installed app is then started with --update-self-test (which accepts the
 # restart prompt by itself), and the test passes only once Sparkle has
 # downloaded, verified and installed 99.0.0 in its place.
@@ -63,9 +63,8 @@ make_app() {  # <dest .app> <version> <build>
 echo "== Installed app (1.0.0, build $OLD_BUILD) and update (99.0.0, build $NEW_BUILD)"
 make_app "$INSTALLED" 1.0.0 "$OLD_BUILD"
 make_app "$T/new/SpeakText.app" 99.0.0 "$NEW_BUILD"
-echo "End-to-end test update" > "$T/new/Read Me.txt"
 mkdir "$T/www"
-ditto -c -k --sequesterRsrc "$T/new" "$T/www/SpeakText.zip"
+ditto -c -k --keepParent --norsrc --noextattr --noqtn "$T/new/SpeakText.app" "$T/www/SpeakText.zip"
 
 printf -- '- End-to-end test update\n' > "$T/notes.md"
 SPARKLE_PRIVATE_KEY="$PRIVATE_KEY" "$T/venv/bin/python" "$ROOT/.github/scripts/appcast.py" add \
