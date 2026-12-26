@@ -40,15 +40,14 @@ The app tests itself with `SpeakText.app/Contents/MacOS/SpeakText --self-test`, 
 
 | Engine | Notes |
 |---|---|
-| macOS system voices | `AVSpeechSynthesizer`. No setup, streams instantly. |
-| **Kokoro 82M** (default) | ONNX on the CPU. The fastest of the small models on Apple Silicon, and the only local one with exact word timings. |
+| **Kokoro 82M** (default) | ONNX on the CPU. The fastest of the small models on Apple Silicon, and the only one with exact word timings. |
 | **Phonon 31M** (Gradium) | The successor to Kyutai's Pocket TTS, on the CPU. About 200 MB; 40+ English voices. |
 
 Kokoro is the default because on M-series Macs it gives the best quality for the speed: in an [Apple M4 benchmark](https://5uck1ess.github.io/tts-bench/mac-default/speed.html) it ran at 10.0× real time. Phonon scores as natural in SpeakText's own tests (UTMOS 4.5 for its best voices, against 4.48 for Kokoro's Heart).
 
 ### How a model is installed
 
-The app bundles [`uv`](https://github.com/astral-sh/uv) in `Contents/Resources`, so nothing needs to be installed on the Mac first. Selecting a local model, or clicking **Install** in Settings:
+The app bundles [`uv`](https://github.com/astral-sh/uv) in `Contents/Resources`, so nothing needs to be installed on the Mac first. Using a model for the first time, or clicking **Install** in Settings:
 
 1. creates a Python environment for it under `~/Library/Application Support/SpeakText/venvs/`,
 2. installs the model's packages into it with `uv`,
@@ -65,7 +64,6 @@ At launch the app deletes what engines it no longer offers left behind: their en
 
 ### Word highlighting
 
-- **macOS voices:** exact; macOS reports each word as it is spoken.
 - **Kokoro:** exact; the model reports phoneme durations, which are mapped back to words (numbers such as "2026" become several spoken words).
 - **Phonon:** estimated from the text and the audio. Words are weighted by syllables, and sentence and comma breaks are anchored to pauses in the audio. Against exact timings the estimate was off by about 0.16 s on average.
 

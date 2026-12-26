@@ -1,6 +1,6 @@
 import Foundation
 
-/// The TTS engine backend to use.
+/// The voice model that speaks.
 ///
 /// Only the best local models are offered: the fastest and highest-quality ones
 /// on Apple Silicon, each of which keeps its model loaded in a persistent worker
@@ -9,7 +9,6 @@ import Foundation
 /// a stored value for a removed engine maps to its successor (`migrated(from:)`)
 /// or falls back to `recommendedDefault`.
 enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
-    case system = "System"
     case kokoro = "Kokoro"
     case phonon = "Phonon"
 
@@ -18,7 +17,7 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
     static func migrated(from rawValue: String) -> TTSEngineKind? {
         switch rawValue {
         case "Pocket TTS": return .phonon  // Phonon is Pocket TTS's successor
-        default: return nil                // e.g. Libra, KittenTTS: the default
+        default: return nil                // e.g. the macOS voices, Libra, KittenTTS: the default
         }
     }
 
@@ -32,20 +31,16 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
 
     var displayName: String {
         switch self {
-        case .system: return "macOS System (AVSpeech)"
-        case .kokoro: return "Kokoro 82M — Recommended"
-        case .phonon: return "Phonon 31M (Gradium)"
+        case .kokoro: return "Kokoro"
+        case .phonon: return "Phonon"
         }
     }
 
-    var modelDescription: String {
+    /// What choosing this model means, in a few words, for Settings.
+    var summary: String {
         switch self {
-        case .system:
-            return "Built-in macOS neural voices. No setup required. Streams instantly."
-        case .kokoro:
-            return "82M parameter model. The best quality for its speed on Apple Silicon (ONNX on the CPU), with exact word highlighting."
-        case .phonon:
-            return "Gradium's Phonon 31M, the successor to Kyutai's Pocket TTS. Small (about 200 MB in all), fast on the CPU, with 40+ English voices. English only."
+        case .kokoro: return "Recommended. Fastest, with exact word highlighting."
+        case .phonon: return "More voices. Word highlighting is approximate."
         }
     }
 
@@ -53,14 +48,9 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
     /// Must match the keys in the GENERATORS dict in the embedded Python script.
     var pythonModelID: String {
         switch self {
-        case .system: return "system"
         case .kokoro: return "kokoro"
         case .phonon: return "phonon"
         }
-    }
-
-    var isLocalModel: Bool {
-        self != .system
     }
 
     /// Name of the engine's Python venv (one per engine, to avoid dependency
@@ -70,14 +60,13 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
     /// Every venv the current engines use; anything else under venvs/ belongs to
     /// a removed engine and is deleted to free disk space.
     static var activeVenvIDs: Set<String> {
-        Set(allCases.filter(\.isLocalModel).map(\.venvID))
+        Set(allCases.map(\.venvID))
     }
 
     /// Pip packages needed for this model.
     /// Versions are pinned so that existing venvs are upgraded when the app updates.
     var pipPackages: [String] {
         switch self {
-        case .system: return []
         case .kokoro: return ["kokoro-onnx==0.6.1", "soundfile", "numpy"]
         // ptts needs only NumPy (the runtime is Rust); the model is pinned in the script.
         case .phonon: return ["ptts==0.10.0", "numpy"]
@@ -94,7 +83,6 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
     /// scorers (4.51) with no misread words.
     var recommendedVoice: String {
         switch self {
-        case .system: return ""
         case .kokoro: return "af_heart"
         case .phonon: return "Delia"
         }
@@ -104,7 +92,6 @@ enum TTSEngineKind: String, CaseIterable, Identifiable, Codable {
     /// Voices that scored clearly worse are left out.
     var availableVoices: [(id: String, label: String)] {
         switch self {
-        case .system: return [] // handled separately via AVSpeechSynthesisVoice
         case .kokoro: return [
             ("af_heart", "Heart (US, female)"),
             ("af_bella", "Bella (US, female)"),
