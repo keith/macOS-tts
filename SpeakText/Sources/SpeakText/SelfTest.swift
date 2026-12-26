@@ -53,16 +53,15 @@ enum SelfTest {
         checkCancelTerminatesProcess()
         checkStreamingWorker()
         checkSpeechStart()
-        checkSystemVoiceAfterPause()
         checkLocalPlaybackAfterPause()
 
         report("passed")
         exit(0)
     }
 
-    /// Every local engine offers its recommended voice, first in the list.
+    /// Every engine offers its recommended voice, first in the list.
     private static func checkVoiceDefaults() {
-        for engine in TTSEngineKind.allCases where engine.isLocalModel {
+        for engine in TTSEngineKind.allCases {
             let ids = engine.availableVoices.map(\.id)
             expect(ids.first == engine.recommendedVoice,
                    "\(engine.rawValue): recommended voice \(engine.recommendedVoice) is listed first (got \(ids.first ?? "none"))")
@@ -248,57 +247,6 @@ enum SelfTest {
         expect(after.contains { if case .done = $0 { return true } else { return false } },
                "worker still works after a cancel")
         report("streaming worker OK")
-    }
-
-    /// The macOS voice must still speak after a pause: pause, then start new
-    /// speech (which stops the paused speech first), and the new speech must
-    /// play to the end. Also pause then resume. Skipped where this machine
-    /// can't synthesize speech at all.
-    @MainActor
-    private static func checkSystemVoiceAfterPause() {
-        let engine = SpeechEngine()
-        let settings = TTSSettings.shared
-
-        /// Spin the run loop until `done` or the timeout; returns whether done.
-        func wait(_ seconds: Double, until done: () -> Bool) -> Bool {
-            let deadline = Date().addingTimeInterval(seconds)
-            while !done() && Date() < deadline {
-                RunLoop.main.run(until: Date().addingTimeInterval(0.05))
-            }
-            return done()
-        }
-        /// Speak `text` and wait until it has reported a word and finished.
-        func speaksToTheEnd(_ text: String) -> Bool {
-            engine.speak(text, using: .system, settings: settings)
-            var sawWord = false
-            return wait(30) {
-                if engine.spokenRange != nil { sawWord = true }
-                return sawWord && engine.state == .idle && engine.progress == 1
-            }
-        }
-
-        guard speaksToTheEnd("Testing one two three.") else {
-            report("system voice: skipped, this machine can't synthesize speech")
-            return
-        }
-
-        let long = "This is a long sentence that keeps going so there is time to pause it partway through, well before it ends."
-        engine.speak(long, using: .system, settings: settings)
-        expect(wait(15) { engine.spokenRange != nil }, "system voice started speaking")
-        engine.togglePause()
-        _ = wait(0.5) { false }
-        expect(engine.state == .paused, "system voice paused")
-        expect(speaksToTheEnd("Four five six, after pausing."),
-               "system voice speaks new text after a pause (it went silent: 'muted')")
-
-        engine.speak(long, using: .system, settings: settings)
-        expect(wait(15) { engine.spokenRange != nil }, "system voice started speaking again")
-        engine.togglePause()
-        _ = wait(0.5) { false }
-        engine.togglePause()
-        expect(wait(30) { engine.state == .idle && engine.progress == 1 },
-               "system voice resumes after a pause and finishes")
-        report("system voice pause/resume/restart OK")
     }
 
     /// Where Speak starts: the whole text, the clicked word, or the selection.

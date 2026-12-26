@@ -1,4 +1,3 @@
-import AVFoundation
 import KeyboardShortcuts
 import SwiftUI
 
@@ -10,14 +9,6 @@ struct SettingsSheet: View {
     @State private var isCheckingModels = false
     @State private var isInstallingModel = false
     @State private var accessibilityGranted = AccessibilityService.isAccessibilityEnabled
-
-    private var voicesByTier: [(tier: String, voices: [VoiceModel])] {
-        let grouped = Dictionary(grouping: settings.availableVoices) { $0.qualityTier }
-        return ["Premium", "Enhanced", "Default"].compactMap { tier in
-            guard let voices = grouped[tier], !voices.isEmpty else { return nil }
-            return (tier: tier, voices: voices)
-        }
-    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -33,19 +24,11 @@ struct SettingsSheet: View {
                     enginePickerSection
                     Divider()
 
-                    if settings.selectedEngine == .system {
-                        systemVoiceSection
-                        Divider()
-                    } else {
-                        localModelInfoSection
-                        Divider()
-                    }
-
-                    qualitySliderSection
+                    voiceSection
+                    Divider()
+                    speedSection
                     Divider()
                     pythonEnvSection
-                    Divider()
-                    configSection
                     Divider()
                     aboutSection
                 }
@@ -63,7 +46,6 @@ struct SettingsSheet: View {
         }
         .frame(width: 540, height: 740)
         .onAppear {
-            settings.scanVoices()
             accessibilityGranted = AccessibilityService.isAccessibilityEnabled
             checkModels()
         }
@@ -114,113 +96,57 @@ struct SettingsSheet: View {
         }
     }
 
-    // MARK: - Engine Picker
+    // MARK: - Voice model
 
     @ViewBuilder
     private var enginePickerSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("TTS Engine")
+            Text("Voice Model")
                 .font(.headline)
 
-            Picker("Engine", selection: Bindable(settings).selectedEngine) {
-                Section("Built-in") {
-                    Text(TTSEngineKind.system.displayName)
-                        .tag(TTSEngineKind.system)
-                }
-
-                Section("Local AI Models") {
-                    ForEach(TTSEngineKind.allCases.filter(\.isLocalModel), id: \.self) { engine in
-                        HStack {
-                            Text(engine.displayName)
-                            if let installed = installedModels[engine.pythonModelID] {
-                                Text(installed ? "Installed" : "Not Installed")
-                                    .foregroundStyle(installed ? Color.green : Color.secondary)
-                            }
-                        }
+            Picker("Voice model", selection: Bindable(settings).selectedEngine) {
+                ForEach(TTSEngineKind.allCases) { engine in
+                    (Text(engine.displayName).fontWeight(.medium)
+                        + Text("  \(engine.summary)").foregroundStyle(.secondary))
                         .tag(engine)
-                    }
                 }
             }
             .pickerStyle(.radioGroup)
+            .labelsHidden()
 
-            Text(settings.selectedEngine.modelDescription)
+            Text("The model is what turns text into speech. Both run on this Mac, and each has its own voices. A model is downloaded and installed the first time you use it.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
-            if settings.selectedEngine.isLocalModel {
-                let modelID = settings.selectedEngine.pythonModelID
-                let isInstalled = installedModels[modelID] == true
-
-                if !isInstalled {
-                    HStack(spacing: 8) {
-                        Button("Install \(settings.selectedEngine.displayName)") {
-                            installSelectedModel()
-                        }
-                        .disabled(isInstallingModel)
-
-                        if isInstallingModel {
-                            ProgressView()
-                                .scaleEffect(0.5)
-                            Text("Installing…")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
+            let engine = settings.selectedEngine
+            if installedModels[engine.pythonModelID] == false {
+                HStack(spacing: 8) {
+                    Button("Install \(engine.displayName)") {
+                        installSelectedModel()
                     }
-                    .padding(.top, 2)
-                }
-            }
+                    .disabled(isInstallingModel)
 
-            HStack {
-                Button("Check Installed Models") { checkModels() }
-                    .disabled(isCheckingModels)
-                if isCheckingModels {
-                    ProgressView().scaleEffect(0.5)
+                    if isInstallingModel {
+                        ProgressView()
+                            .scaleEffect(0.5)
+                        Text("Installing…")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }
+                .padding(.top, 2)
             }
-            .padding(.top, 2)
         }
     }
 
-    // MARK: - System Voice Picker
+    // MARK: - Voice
 
     @ViewBuilder
-    private var systemVoiceSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text("System Voice")
-                    .font(.headline)
-                Spacer()
-                Text("\(settings.availableVoices.count) voices")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            Picker("Voice", selection: Bindable(settings).selectedVoiceID) {
-                Text("Auto (best for quality setting)")
-                    .tag("")
-
-                ForEach(voicesByTier, id: \.tier) { group in
-                    Section(header: Text(tierLabel(group.tier))) {
-                        ForEach(group.voices) { voice in
-                            Text(voice.displayName)
-                                .tag(voice.id)
-                        }
-                    }
-                }
-            }
-            .pickerStyle(.menu)
-            .labelsHidden()
-        }
-    }
-
-    // MARK: - Local Model Info
-
-    @ViewBuilder
-    private var localModelInfoSection: some View {
+    private var voiceSection: some View {
         let engine = settings.selectedEngine
         VStack(alignment: .leading, spacing: 8) {
-            Text("Model Voice")
+            Text("Voice")
                 .font(.headline)
 
             Picker("Voice", selection: Binding(
@@ -232,39 +158,44 @@ struct SettingsSheet: View {
                         .tag(voice.id)
                 }
             }
+            .labelsHidden()
 
-            Text("Voices are listed best-sounding first. Each engine remembers its own voice.")
+            Text("\(engine.displayName)'s voices, best-sounding first. Each model remembers its own voice.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
 
-    // MARK: - Quality Slider
+    // MARK: - Speed
 
     @ViewBuilder
-    private var qualitySliderSection: some View {
+    private var speedSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Speed / Quality")
+            Text("Speaking Speed")
                 .font(.headline)
 
             HStack {
-                Image(systemName: "hare.fill")
+                Image(systemName: "tortoise.fill")
                     .foregroundStyle(.secondary)
-                Slider(value: Bindable(settings).qualitySlider, in: 0...1, step: 0.01)
-                Image(systemName: "waveform")
+                // Stored the other way round (TTSSettings.qualitySlider).
+                Slider(value: Binding(
+                    get: { 1 - settings.qualitySlider },
+                    set: { settings.qualitySlider = 1 - $0 }
+                ), in: 0...1, step: 0.1)
+                Image(systemName: "hare.fill")
                     .foregroundStyle(.secondary)
             }
 
             HStack {
-                Text("Faster")
+                Text("Slower")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Spacer()
-                Text(settings.qualityPreset.rawValue)
+                Text(String(format: "%.2f×", settings.localModelSpeed))
                     .font(.caption.bold())
                 Spacer()
-                Text("Higher Quality")
+                Text("Faster")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -352,48 +283,6 @@ struct SettingsSheet: View {
         }
     }
 
-    // MARK: - Config Details
-
-    @ViewBuilder
-    private var configSection: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Current Configuration")
-                .font(.headline)
-
-            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 4) {
-                GridRow {
-                    Text("Engine:")
-                        .foregroundStyle(.secondary)
-                    Text(settings.selectedEngine.displayName)
-                }
-                GridRow {
-                    Text("Active voice:")
-                        .foregroundStyle(.secondary)
-                    Text(settings.activeVoiceName)
-                }
-                if settings.selectedEngine == .system {
-                    GridRow {
-                        Text("Speech rate:")
-                            .foregroundStyle(.secondary)
-                        Text(String(format: "%.2f", settings.speechRate))
-                    }
-                    GridRow {
-                        Text("Pitch:")
-                            .foregroundStyle(.secondary)
-                        Text(String(format: "%.2f", settings.pitchMultiplier))
-                    }
-                } else {
-                    GridRow {
-                        Text("Model speed:")
-                            .foregroundStyle(.secondary)
-                        Text(String(format: "%.2fx", settings.localModelSpeed))
-                    }
-                }
-            }
-            .font(.caption)
-        }
-    }
-
     // MARK: - About
 
     @ViewBuilder
@@ -419,14 +308,6 @@ struct SettingsSheet: View {
     }
 
     // MARK: - Helpers
-
-    private func tierLabel(_ tier: String) -> String {
-        switch tier {
-        case "Premium": return "Premium (Neural AI)"
-        case "Enhanced": return "Enhanced"
-        default: return "Default (Fastest)"
-        }
-    }
 
     private func checkModels() {
         isCheckingModels = true

@@ -4,7 +4,7 @@ Text to speech for macOS that runs on your Mac. Paste text and press Return, or 
 
 ![SpeakText](docs/screenshot.png)
 
-- Two small AI voice models, Kokoro (the default) and Phonon, plus the macOS system voices.
+- Two small AI voice models: Kokoro (the default) and Phonon.
 - Highlights each word as it is spoken.
 - Pause and resume, or click a word to start from it.
 - Speech is generated on your Mac. A model is downloaded the first time you use it.

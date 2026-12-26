@@ -8,7 +8,9 @@ that has no section here.
 
 - **Opens without the Terminal step.** SpeakText is now signed and notarized by Apple, so macOS opens it after one confirmation. The download is a zip: unzip it and drag SpeakText to Applications.
 - **Install this one by hand; later ones arrive by themselves.** Updates now come from GitHub, which earlier versions don't check. From this version on, SpeakText downloads updates in the background and asks whether to restart.
-- **Libra-TTS and KittenTTS 2 are removed.** If you used one, SpeakText switches back to Kokoro, and their downloaded files (often a few GB) are deleted to free the space. Kokoro, Phonon and the macOS voices remain.
+- **The macOS voices are removed.** If you used one, SpeakText switches to Kokoro.
+- **Clearer Settings.** The two voice models now say what choosing each means, and the "Speed / Quality" slider is now "Speaking Speed", which is all it changes.
+- **Libra-TTS and KittenTTS 2 are removed.** If you used one, SpeakText switches back to Kokoro, and their downloaded files (often a few GB) are deleted to free the space. Kokoro and Phonon remain.
 - **Installing a model now downloads all of it.** The install finishes by speaking a short test sentence (silently), so the model weights and voice files are fetched then, and your first real sentence starts right away.
 - **More disk space back.** SpeakText now also deletes the downloads of every engine it used to offer (Pocket TTS, Supertonic, Qwen3-TTS, Chatterbox, Dia, Bark and others), which could add up to many GB.
 - SpeakText is now built for Apple Silicon Macs only, through and through: the Intel code that came with the update framework is gone, which makes the download a little smaller.

@@ -229,8 +229,6 @@ final class PythonEnvironment {
     /// run it once (see `warmUp`). `voices` are the voices to fetch now, besides
     /// the engine's recommended one (e.g. the voice picked in Settings).
     func installPackages(for engine: TTSEngineKind, voices: [String] = []) async throws {
-        guard engine.isLocalModel else { return }
-
         try await ensureVenv(for: engine)
 
         let packages = engine.pipPackages
@@ -287,7 +285,7 @@ final class PythonEnvironment {
     /// Check which models have their packages installed by probing each per-model venv.
     func checkInstalledModels() async -> [String: Bool] {
         var results: [String: Bool] = [:]
-        for engine in TTSEngineKind.allCases where engine.isLocalModel {
+        for engine in TTSEngineKind.allCases {
             let python = pythonPath(for: engine)
             guard isVenvReady(for: engine) else {
                 results[engine.pythonModelID] = false
