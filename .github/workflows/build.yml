@@ -1,7 +1,7 @@
-# Reusable build: Bazel builds SpeakText.app and the two downloads (zip and
-# dmg), which are then checked and, for releases, handed on as an artifact (CI
-# builds upload nothing). Called by ci.yml when the app changes and by
-# release.yml, so CI always exercises the exact build that gets released.
+# Reusable build: Bazel builds SpeakText.app, which is tested, signed and
+# notarized (releases), and zipped with Read Me.txt as the download. Called by
+# ci.yml when the app changes and by release.yml, so CI exercises the build
+# that gets released.
 name: Build
 
 on:
@@ -11,9 +11,13 @@ on:
         description: Marketing version to stamp into Info.plist (e.g. 1.2.0). Empty keeps the plist value.
         type: string
         default: ""
+      sign:
+        description: Sign with the Developer ID certificate and notarize. Off, the app is signed ad hoc.
+        type: boolean
+        default: false
       artifact-name:
         description: >-
-          Name of the artifact to hand the zip and dmg to a later job (releases
+          Name of the artifact to hand SpeakText.zip to a later job (releases
           only). Empty uploads nothing: Actions storage is limited, so CI builds
           keep no downloads.
         type: string
@@ -21,6 +25,16 @@ on:
     secrets:
       BUILDBUDDY_API_KEY:
         description: BuildBuddy API key. Optional; without it the build has no shared cache.
+        required: false
+      DEVELOPER_ID_P12:
+        required: false
+      DEVELOPER_ID_P12_PASSWORD:
+        required: false
+      NOTARY_KEY:
+        required: false
+      NOTARY_KEY_ID:
+        required: false
+      NOTARY_ISSUER_ID:
         required: false
     outputs:
       build-number:
@@ -64,8 +78,8 @@ jobs:
           command -v bazelisk >/dev/null || brew install bazelisk
           bazelisk version   # the Bazel that .bazelversion names
 
-      # Python and update server tests run on Linux in ci.yml (a tenth of
-      # the cost); this job is only what needs a Mac.
+      # The Python and appcast tests run on Linux in ci.yml (a tenth of the
+      # cost); this job is only what needs a Mac.
 
       # No actions/cache: Actions storage is limited, and caches count. With
       # the BUILDBUDDY_API_KEY secret, what Bazel builds is cached at BuildBuddy
@@ -85,24 +99,22 @@ jobs:
           FLAGS=(--//SpeakText:build_number="$SPEAKTEXT_BUILD_NUMBER")
           [[ -z "$SPEAKTEXT_VERSION" ]] || FLAGS+=(--//SpeakText:version="$SPEAKTEXT_VERSION")
           [[ -z "$SPEAKTEXT_ED_PUBLIC_KEY" ]] || FLAGS+=(--//SpeakText:sparkle_public_key="$SPEAKTEXT_ED_PUBLIC_KEY")
-          bazelisk build //SpeakText:SpeakText //SpeakText:downloads "${FLAGS[@]}"
-          # Bazel's outputs: a zip of the signed SpeakText.app, and the two
-          # downloads (the app with Read Me.txt, as a zip and as a disk image).
-          rm -rf build dist && mkdir build dist
+          bazelisk build //SpeakText:SpeakText //SpeakText:read_me "${FLAGS[@]}"
+          # Bazel's outputs: a zip of the ad-hoc signed SpeakText.app, and Read Me.txt.
+          rm -rf build && mkdir build
           ditto -x -k ../bazel-bin/SpeakText/SpeakText.zip build
-          cp ../bazel-bin/SpeakText/dist/SpeakText.zip ../bazel-bin/SpeakText/dist/SpeakText.dmg dist/
-          chmod u+w dist/*
-          ls -la build dist
-          cat "../bazel-bin/SpeakText/dist/Read Me.txt"
+          cp "../bazel-bin/SpeakText/dist/Read Me.txt" build/
+          cat "build/Read Me.txt"
 
       - name: Verify bundle
         run: |
           APP=build/SpeakText.app
+          PB=/usr/libexec/PlistBuddy
           test -x "$APP/Contents/MacOS/SpeakText"
           test -x "$APP/Contents/Resources/uv"
           "$APP/Contents/Resources/uv" --version
           plutil -lint "$APP/Contents/Info.plist"
-          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' -c 'Print :CFBundleVersion' "$APP/Contents/Info.plist"
+          $PB -c 'Print :CFBundleShortVersionString' -c 'Print :CFBundleVersion' "$APP/Contents/Info.plist"
           # Apple Silicon only: every program and library in the app is arm64
           # and nothing else (this also covers Sparkle and the bundled uv).
           BAD=0
@@ -114,54 +126,56 @@ jobs:
           [[ $BAD == 0 ]]
           test -d "$APP/Contents/Frameworks/Sparkle.framework"
           otool -l "$APP/Contents/MacOS/SpeakText" | grep -q "@executable_path/../Frameworks"
-          /usr/libexec/PlistBuddy -c 'Print :SUEnableAutomaticChecks' "$APP/Contents/Info.plist" | grep -q true
-          echo "Update feed: $(/usr/libexec/PlistBuddy -c 'Print :SUFeedURL' "$APP/Contents/Info.plist" 2>/dev/null || echo 'none (updates off)')"
+          $PB -c 'Print :SUEnableAutomaticChecks' "$APP/Contents/Info.plist" | grep -q true
+          # The update feed is appcast.xml in this repository, over HTTPS:
+          # no App Transport Security exception belongs in the app.
+          $PB -c 'Print :SUFeedURL' "$APP/Contents/Info.plist" | grep -qx 'https://raw.githubusercontent.com/keith/macOS-tts/main/appcast.xml'
+          ! $PB -c 'Print :NSAppTransportSecurity' "$APP/Contents/Info.plist" 2>/dev/null
           codesign --verify --deep --strict --verbose=2 "$APP"
-          # The built-in feed: the home update server over plain HTTP, which
-          # needs App Transport Security's exception for taco.local.
-          PB=/usr/libexec/PlistBuddy
-          $PB -c 'Print :SUFeedURL' "$APP/Contents/Info.plist" | grep -qx 'http://taco.local:28411/appcast.xml'
-          $PB -c 'Print :NSAppTransportSecurity:NSAllowsLocalNetworking' "$APP/Contents/Info.plist" | grep -q true
-          $PB -c 'Print :NSAppTransportSecurity:NSExceptionDomains:taco.local:NSExceptionAllowsInsecureHTTPLoads' "$APP/Contents/Info.plist" | grep -q true
-          $PB -c 'Print :NSLocalNetworkUsageDescription' "$APP/Contents/Info.plist" >/dev/null
 
-      - name: Verify downloads
-        run: |
-          # The zip must unpack to a runnable, validly signed app.
-          UNZIP="$(mktemp -d)"
-          ditto -x -k dist/SpeakText.zip "$UNZIP"
-          test -x "$UNZIP/SpeakText.app/Contents/MacOS/SpeakText"
-          codesign --verify --deep --strict "$UNZIP/SpeakText.app"
-          grep -q "xattr -dr com.apple.quarantine" "$UNZIP/Read Me.txt"
-
-          # The dmg must mount and contain the same app plus the Applications link.
-          MNT="$(mktemp -d)"
-          hdiutil attach dist/SpeakText.dmg -readonly -nobrowse -mountpoint "$MNT"
-          trap 'hdiutil detach "$MNT" -force >/dev/null 2>&1 || true' EXIT
-          test -x "$MNT/SpeakText.app/Contents/MacOS/SpeakText"
-          test -L "$MNT/Applications"
-          codesign --verify --deep --strict "$MNT/SpeakText.app"
-          grep -q "xattr -dr com.apple.quarantine" "$MNT/Read Me.txt"
-          echo "zip and dmg both contain a valid SpeakText.app and Read Me.txt"
-
-      - name: Launch smoke test (packaged app)
-        run: |
-          UNZIP="$(mktemp -d)"
-          ditto -x -k dist/SpeakText.zip "$UNZIP"
-          MNT="$(mktemp -d)"
-          hdiutil attach dist/SpeakText.dmg -readonly -nobrowse -mountpoint "$MNT"
-          trap 'hdiutil detach "$MNT" -force >/dev/null 2>&1 || true' EXIT
-
-          for APP in "$UNZIP/SpeakText.app" "$MNT/SpeakText.app"; do
-            echo "== $APP"
-            # A crash or failure exits non-zero. macOS has no `timeout`, so use
-            # perl's alarm to kill the test after 120s if it hangs.
-            perl -e 'alarm shift; exec @ARGV' 120 "$APP/Contents/MacOS/SpeakText" --self-test
-          done
-
-      - name: Automatic update end-to-end test (local update server)
+      # Before signing: the test makes its own ad-hoc signed copies of the app.
+      - name: Automatic update end-to-end test (local feed)
         working-directory: .
         run: .github/scripts/update_e2e_test.sh SpeakText/build/SpeakText.app
+
+      - name: Sign and notarize
+        if: inputs.sign
+        working-directory: .
+        env:
+          DEVELOPER_ID_P12: ${{ secrets.DEVELOPER_ID_P12 }}
+          DEVELOPER_ID_P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
+          NOTARY_KEY: ${{ secrets.NOTARY_KEY }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+        run: .github/scripts/sign_and_notarize.sh SpeakText/build/SpeakText.app
+
+      - name: Package the download
+        run: |
+          rm -rf dist && mkdir dist
+          # SpeakText.app and Read Me.txt, side by side.
+          ditto -c -k --sequesterRsrc build dist/SpeakText.zip
+          ls -la dist
+
+      - name: Verify the download
+        env:
+          SIGNED: ${{ inputs.sign }}
+        run: |
+          UNZIP="$(mktemp -d)"
+          ditto -x -k dist/SpeakText.zip "$UNZIP"
+          ls "$UNZIP"
+          APP="$UNZIP/SpeakText.app"
+          test -x "$APP/Contents/MacOS/SpeakText"
+          test -s "$UNZIP/Read Me.txt"
+          codesign --verify --deep --strict "$APP"
+          if [[ "$SIGNED" == true ]]; then
+            # As Gatekeeper sees it once downloaded: notarized, ticket attached.
+            xcrun stapler validate "$APP"
+            spctl --assess --type execute --verbose=2 "$APP"
+          fi
+          # The app as released (with the hardened runtime, when signed) must
+          # start, speak and exit cleanly. macOS has no `timeout`, so perl's
+          # alarm kills the test after 120s if it hangs.
+          perl -e 'alarm shift; exec @ARGV' 120 "$APP/Contents/MacOS/SpeakText" --self-test
 
       # Kept only until the release job (which deletes it) picks it up.
       - uses: actions/upload-artifact@v7
@@ -169,8 +183,6 @@ jobs:
         with:
           name: ${{ inputs.artifact-name }}
           retention-days: 1
-          compression-level: 0  # dmg and zip are already compressed
-          path: |
-            SpeakText/dist/SpeakText.zip
-            SpeakText/dist/SpeakText.dmg
+          compression-level: 0  # already compressed
+          path: SpeakText/dist/SpeakText.zip
           if-no-files-found: error

@@ -1,7 +1,7 @@
 load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
 load("@build_bazel_rules_apple//apple:macos.bzl", "macos_application")
 load("@rules_swift//swift:swift.bzl", "swift_library")
-load(":packaging.bzl", "bundle_manifest", "disk_image", "download_zip", "read_me")
+load(":packaging.bzl", "bundle_manifest", "read_me")
 load(":stamp.bzl", "stamp_plist")
 
 # Per-build values, set on the command line (see stamp.bzl). Releases set all
@@ -49,37 +49,15 @@ macos_application(
     deps = [":SpeakTextLib"],
 )
 
-# ---- The downloads ------------------------------------------------------------
-# bazel build //SpeakText:downloads
-#   bazel-bin/SpeakText/dist/SpeakText.dmg and SpeakText.zip
+# ---- Read Me.txt ---------------------------------------------------------------
+# bazel build //SpeakText:read_me
+#   bazel-bin/SpeakText/dist/Read Me.txt: the install steps and this version's
+#   notes. The workflows put it beside SpeakText.app in the download,
+#   SpeakText.zip, which they write after signing the app.
 
 read_me(
     name = "read_me",
     out = "dist/Read Me.txt",
-)
-
-download_zip(
-    name = "zip",
-    out = "dist/SpeakText.zip",
-    app = ":SpeakText",
-    read_me = ":read_me",
-)
-
-# Written by macOS's hdiutil.
-disk_image(
-    name = "dmg",
-    out = "dist/SpeakText.dmg",
-    app = ":SpeakText",
-    read_me = ":read_me",
-    volume_name = "SpeakText",
-)
-
-filegroup(
-    name = "downloads",
-    srcs = [
-        ":dmg",
-        ":zip",
-    ],
 )
 
 # ---- Comparing builds -----------------------------------------------------------

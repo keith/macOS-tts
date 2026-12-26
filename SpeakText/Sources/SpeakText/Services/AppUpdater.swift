@@ -2,13 +2,13 @@ import AppKit
 import Observation
 import Sparkle
 
-/// Automatic updates from the private update server (see update-server/).
+/// Automatic updates with Sparkle, from appcast.xml in this repository.
 ///
 /// Policy: checking and downloading are always on and never ask permission.
 /// Once an update is downloaded, the user is asked before the app restarts;
 /// if they choose "Later", it installs the next time the app quits.
 ///
-/// The feed (`SUFeedURL`, the update server on taco.local) is built into
+/// The feed (`SUFeedURL`, appcast.xml on GitHub) is built into
 /// Info.plist. The updater only runs in builds that also carry `SUPublicEDKey`
 /// (the build adds it: --//SpeakText:sparkle_public_key); local builds never check.
 @MainActor

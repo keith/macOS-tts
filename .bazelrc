@@ -8,10 +8,6 @@ build --macos_minimum_os=14.0
 # For a debug build: --compilation_mode=dbg
 build --compilation_mode=opt
 
-# The disk image is written by hdiutil, which works through a system service:
-# run it outside Bazel's sandbox.
-build:macos --strategy=SpeakTextDiskImage=local
-
 # ---- BuildBuddy: shared build cache and build pages -----------------------------
 # Needs an API key (a free account has one). CI turns this on when the
 # BUILDBUDDY_API_KEY secret is set and builds without it otherwise. For your

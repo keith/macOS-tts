@@ -1,14 +1,19 @@
-# End-to-end test of the release pipeline without publishing anything.
-# Builds exactly as release.yml does, then runs publish-release.sh in dry-run
-# mode: it creates a draft release with SpeakText.dmg/.zip, downloads and
-# verifies them, and deletes the draft. No tag is created.
+# The release pipeline without publishing anything: builds as release.yml does
+# (signed and notarized, unless you untick that), drafts a release
+# with SpeakText.zip, downloads and verifies it, writes the update feed
+# without pushing it, and deletes the draft. No tag is created.
 #
-# Only on demand (Actions > Release dry run > Run workflow): it costs a full
+# Only on demand (Actions -> Release dry run -> Run workflow): it costs a full
 # macOS build, so run it after changing the release pipeline.
 name: Release dry run
 
 on:
   workflow_dispatch:
+    inputs:
+      sign:
+        description: Sign and notarize, as a release does (needs the signing secrets)
+        type: boolean
+        default: true
 
 concurrency:
   group: release-dry-run-${{ github.ref }}
@@ -21,10 +26,10 @@ jobs:
   build:
     uses: ./.github/workflows/build.yml
     with:
-      version: 0.0.0-dryrun.${{ github.run_number }}
+      version: 0.0.${{ github.run_number }}
+      sign: ${{ inputs.sign }}
       artifact-name: SpeakText-dry-run
-    secrets:
-      BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
+    secrets: inherit
 
   publish:
     name: Draft, verify and delete release
@@ -33,6 +38,8 @@ jobs:
     permissions:
       contents: write
       actions: write  # to delete the build artifact afterwards
+    env:
+      VERSION: 0.0.${{ github.run_number }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -46,23 +53,25 @@ jobs:
           name: SpeakText-dry-run
           path: dist
 
-      # Exercises the update manifest path with a throwaway key (real releases
-      # use the SPARKLE_PRIVATE_KEY secret).
-      - name: Sign update (throwaway key)
+      # As the release does, with a throwaway key and without pushing the feed.
+      - name: Add the version to a copy of the update feed
         env:
-          VERSION: 0.0.0-dryrun.${{ github.run_number }}
           BUILD: ${{ needs.build.outputs.build-number }}
         run: |
           python3 -m venv /tmp/sign && /tmp/sign/bin/pip install --quiet cryptography
-          export SPARKLE_PRIVATE_KEY="$(/tmp/sign/bin/python -c 'import base64; from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey as K; print(base64.b64encode(K.generate().private_bytes_raw()).decode())')"
-          python3 .github/scripts/release_notes.py notes "$VERSION" --fallback-latest > update-notes.md
-          /tmp/sign/bin/python .github/scripts/sparkle_manifest.py --dmg dist/SpeakText.dmg \
-            --version "$VERSION" --build "$BUILD" --notes-file update-notes.md --out dist/SpeakText-update.json
+          read -r SPARKLE_PRIVATE_KEY PUBLIC_KEY < <(/tmp/sign/bin/python -c 'import base64; from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey as K; k = K.generate(); print(base64.b64encode(k.private_bytes_raw()).decode(), base64.b64encode(k.public_key().public_bytes_raw()).decode())')
+          export SPARKLE_PRIVATE_KEY
+          python3 .github/scripts/release_notes.py notes "$VERSION" --fallback-latest > /tmp/update-notes.md
+          cp appcast.xml /tmp/appcast.xml
+          /tmp/sign/bin/python .github/scripts/appcast.py add --appcast /tmp/appcast.xml --zip dist/SpeakText.zip \
+            --version "$VERSION" --build "$BUILD" --public-key "$PUBLIC_KEY" --notes-file /tmp/update-notes.md \
+            --url "https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION/SpeakText.zip"
+          /tmp/sign/bin/python .github/scripts/appcast.py check --appcast /tmp/appcast.xml --zip dist/SpeakText.zip --public-key "$PUBLIC_KEY"
+          cat /tmp/appcast.xml
 
       - name: Dry-run release
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: 0.0.0-dryrun.${{ github.run_number }}
         run: |
           python3 .github/scripts/release_notes.py markdown "$VERSION" --fallback-latest > release-notes.md
           bash .github/scripts/publish-release.sh dry-run "dry-run-${{ github.run_id }}" "$VERSION" dist release-notes.md
