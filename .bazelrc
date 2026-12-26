@@ -30,7 +30,10 @@ build --@build_bazel_rules_apple//apple:pinned_environment_plist=//SpeakText:Bui
 common:linux --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1
 common:linux --repo_env=BAZEL_NO_APPLE_CPP_TOOLCHAIN=1
 common:linux --repo_env=BAZEL_DO_NOT_DETECT_SWIFT_TOOLCHAIN=1
-build:linux --extra_toolchains=@llvm//toolchain:linux_x86_64_to_linux_x86_64,@llvm//toolchain:linux_aarch64_to_linux_aarch64
+# C and C++ for Linux itself (the tools the build runs): the toolchain
+# rules_applecross recommends, rules_swift's with Ubuntu's libraries as its
+# sysroot, which Swift's own runtime needs.
+build:linux --extra_toolchains=@apple_cross_toolchain//linux:cc_toolchain
 build:linux --xcode_version_config=@apple_cross_toolchain//:host_xcodes
 build:linux --@build_bazel_rules_apple//apple:sdk_tool_files=@apple_cross_toolchain//:sdk_tool_files
 build:linux --action_env=DEVELOPER_DIR=external/rules_applecross++apple_cross_toolchain+apple_cross_toolchain/Xcode.app/Contents/Developer

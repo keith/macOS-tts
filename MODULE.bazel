@@ -53,9 +53,6 @@ single_version_override(
 # The same compiler (swift.org's Swift), linker (LLVM's) and Apple SDK on Linux
 # and on a Mac, so that both build the same app. .bazelrc registers it.
 
-# The host C++ toolchain on Linux, and where the macOS SDK download comes from.
-bazel_dep(name = "llvm", version = "0.8.25")
-
 bazel_dep(name = "rules_applecross", version = "0.0.3")
 git_override(
     module_name = "rules_applecross",

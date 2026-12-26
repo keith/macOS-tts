@@ -287,6 +287,13 @@ that run's Linux build.
   Arabic file has unescaped quotes, which rules_applecross's `plutil` rejects,
   and rules_applecross does not pass its tools to rules_apple's `.strings`
   compile action in the sandbox.
+- C and C++ for Linux itself (the tools the build runs) are compiled by the
+  toolchain rules_applecross recommends for that,
+  `@apple_cross_toolchain//linux:cc_toolchain` (`.bazelrc`): the clang that
+  comes with swift.org's Swift, with Ubuntu's libraries as its sysroot.
+  `MODULE.bazel` does not depend on the `llvm` module (hermetic-llvm);
+  rules_applecross brings it in for itself. Only the SDK rule still downloads
+  hermetic-llvm's `pkgutil`, to unpack Apple's package.
 - `speaktext_pinned_environment_plist.patch` is ours, and comes after
   rules_applecross's because it changes the same files. A patch to several
   files needs a `diff --git` line before each file: without them Bazel
