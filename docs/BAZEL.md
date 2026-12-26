@@ -9,11 +9,16 @@ Info.plist and signatures. Nothing built this way has been opened on a Mac
 yet, and neither has the build on a Mac been run: no Mac was available. If
 something fails there, the error is the thing to fix.
 
+On this branch a Mac is set up to build with the same compiler, linker and
+Apple SDK as Linux, with the aim that both build the same `SpeakText.app`,
+byte for byte ("The same app from a Mac and from Linux", below). `main`
+builds with Xcode's own compiler instead.
+
 ## Building on a Mac
 
-You need Xcode and [Bazelisk](https://github.com/bazelbuild/bazelisk)
-(`brew install bazelisk`). Bazelisk installs itself as `bazel` and downloads
-the Bazel version named in `.bazelversion`.
+You need Xcode, [Bazelisk](https://github.com/bazelbuild/bazelisk)
+(`brew install bazelisk`) and an Apple Silicon Mac. Bazelisk installs itself
+as `bazel` and downloads the Bazel version named in `.bazelversion`.
 
 ```bash
 bazel run //SpeakText:SpeakText      # build and open the app
@@ -22,8 +27,11 @@ bazel build //SpeakText:downloads    # bazel-bin/SpeakText/dist/SpeakText.dmg an
 ```
 
 `SpeakText.zip` holds `SpeakText.app`, ad-hoc signed. The first build
-downloads the build rules and the dependencies and takes a few minutes; later
-ones are incremental.
+downloads the build rules, the dependencies and the toolchain: swift.org's
+Swift for macOS (about 1.6 GB), LLVM and the Apple SDK tree. Xcode is still
+needed, for the tools that put the bundle together and sign it and for
+Apple's Swift macros; Xcode 27 is what the toolchain expects. Later builds
+are incremental.
 
 ### The downloads
 
@@ -94,10 +102,12 @@ without `VISIBILITY=PUBLIC`: this repository is private. Not tried with a key.
 | `.bazelrc` | Apple Silicon, macOS 14, optimized; BuildBuddy. |
 | `SpeakText/BUILD.bazel` | The app (one `swift_library`, one `macos_application`) and the downloads. |
 | `SpeakText/packaging.bzl`, `tools/package.py` | The rules and the program that write the zip and the disk image. |
+| `SpeakText/BuildEnvironment.plist` | What Info.plist says the app was built with, pinned. |
+| `tools/bundle_manifest.py` | Fingerprints a built app, to compare two builds. |
 | `third_party/keyboard_shortcuts/` | [KeyboardShortcuts](https://github.com/sindresorhus/KeyboardShortcuts) 2.4.0, built from source. |
 | `third_party/sparkle/` | [Sparkle](https://sparkle-project.org) 2.11.1, the released framework. |
 | `third_party/uv/` | [uv](https://github.com/astral-sh/uv) 0.6.6 for Apple Silicon, copied into `Contents/Resources`. |
-| `third_party/rules_apple_patches/` | One patch to rules_apple (below). |
+| `third_party/rules_apple_patches/` | Patches to rules_apple (below, and "Notes on the setup"). |
 
 Things that are not obvious:
 
@@ -124,8 +134,8 @@ This branch adds
 [rules_applecross](https://github.com/apple-cross-toolchain/rules_applecross),
 which cross-compiles for macOS from Linux: swift.org's Swift compiler, LLVM's
 linker, and clean-room versions of Apple's bundling tools (`codesign`, `dmg`,
-`plutil`, ...). `.bazelrc` switches to it on a Linux host only; a Mac still
-uses Xcode.
+`plutil`, ...). `.bazelrc` uses its compiler and linker on a Mac as well; the
+bundling tools there are Xcode's.
 
 ```bash
 bazel build //SpeakText:downloads    # the app, then bazel-bin/SpeakText/dist/SpeakText.dmg and .zip
@@ -204,17 +214,69 @@ the disk image is fixed (1980-01-01). What it does not cover:
   the app's Info.plist).
 - All three builds ran on one x86_64 machine. Another Linux machine, or an
   arm64 one, should give the same bytes but was not compared.
-- A build on a Mac is a different build (Xcode's compiler, Apple's `codesign`
-  and `hdiutil`, whose images differ from run to run) and has not been run.
 
-### What is different from a build on a Mac
+### The same app from a Mac and from Linux
+
+The aim is that `SpeakText.app` built on a Mac is, byte for byte, the one
+built on Linux. **This has not been measured: the Mac side has never been
+run.** What each machine uses for everything that ends up in the app:
+
+| | Linux | Mac |
+|---|---|---|
+| Swift compiler | swift.org's Swift 6.4.0 | the same release, for macOS |
+| C compiler, linker | LLVM 23.1.2 (clang, lld) | the same release, for macOS |
+| Apple SDK | the tree above | the same tree, not Xcode's SDK |
+| Info.plist's build-machine keys | `SpeakText/BuildEnvironment.plist` | the same file |
+| Sparkle, uv, the shortcut strings | pinned downloads | the same |
+| Apple's Swift macros (`#Preview`, SwiftUI's) | rules_applecross's own plugins | the installed Xcode's plugins |
+| Bundling and signing (`codesign`, `lipo`) | rules_applecross's own tools | Apple's, from Xcode and macOS |
+
+The first five rows are the same input on both machines. The last two are
+where a Mac still uses what is installed on it. rules_applecross writes its
+plugins and tools to produce what Xcode's produce and checks them against
+Xcode 27, so with Xcode 27 on the Mac they are meant to match; with another
+Xcode they may not. The disk image is left out of the aim: on a Mac it is
+written by `hdiutil`, whose images differ from run to run. The zip is
+written the same way on both.
+
+Two things make the Mac side pinned:
+
+- `.bazelrc` registers rules_applecross's toolchains on a Mac too. They
+  compile with swift.org's Swift and LLVM against the downloaded SDK; without
+  them a Mac would compile with Xcode's compiler, whose output differs.
+- Info.plist normally records the Xcode and macOS of the machine that builds
+  (`DTXcode`, `DTXcodeBuild`, `DTSDKBuild`, `DTSDKName`, `DTPlatformBuild`,
+  `DTPlatformVersion`, `BuildMachineOSBuild`). Those keys now come from
+  `SpeakText/BuildEnvironment.plist`
+  (`speaktext_pinned_environment_plist.patch` to rules_apple). They describe
+  the pinned SDK, and their values are the ones Linux wrote before, so the
+  Linux build did not change by a byte. `tools/package_linux.sh` fails if the
+  file names another SDK than the program was linked against.
+
+To compare, build the app's fingerprint on both machines at the same commit
+and with the same flags:
+
+```bash
+bazel build //SpeakText:manifest       # bazel-bin/SpeakText/dist/SpeakText.manifest.txt
+python3 tools/bundle_manifest.py compare MAC.manifest.txt LINUX.manifest.txt
+```
+
+The manifest has the SHA-256 of every file in the app, and of each part of
+every program, so a difference says where it comes from: `__TEXT,__text` is
+the compiler's output, `code signature` is `codesign`'s, `Info.plist` the
+pinned keys. `compare` also takes Bazel's `SpeakText.zip` or an unpacked
+folder. In CI, starting the workflow by hand on this branch (Actions → CI →
+Run workflow) runs `compare-mac`, which builds on a Mac and compares with
+that run's Linux build.
+
+### What is different from a build with Xcode
 
 - The compiler is swift.org's Swift 6.4.0, not Xcode's. It is newer than the
   Swift that built the SDK (6.3.2), so it can read the SDK's interfaces.
-- Signing and the disk image are done by rules_applecross's tools, not
-  Apple's `codesign` and `hdiutil`.
-- The app cannot be started, so the self-test and the automatic update test
-  (which the macOS workflow runs) do not run here.
+- On Linux, signing and the disk image are done by rules_applecross's tools,
+  not Apple's `codesign` and `hdiutil`.
+- On Linux the app cannot be started, so the self-test and the automatic
+  update test (which the macOS workflow runs) do not run there.
 
 ### Notes on the setup
 
@@ -225,9 +287,16 @@ the disk image is fixed (1980-01-01). What it does not cover:
   Arabic file has unescaped quotes, which rules_applecross's `plutil` rejects,
   and rules_applecross does not pass its tools to rules_apple's `.strings`
   compile action in the sandbox.
+- `speaktext_pinned_environment_plist.patch` is ours, and comes after
+  rules_applecross's because it changes the same files. A patch to several
+  files needs a `diff --git` line before each file: without them Bazel
+  failed to apply it, though `patch` accepted it.
 - `third_party/rules_applecross_patches/` holds the one change to
   rules_applecross (see "The Apple SDK"). `git_override` in `MODULE.bazel`
   applies it.
+- swift.org's Swift for macOS is a `.pkg`, which Bazel can only unpack on a
+  Mac, so the Mac toolchain cannot even be analysed on Linux.
 - To move to another macOS SDK, change `macos_sdk_version`, the package URL
-  and its SHA-256 in `MODULE.bazel`. hermetic-llvm's `MODULE.bazel` is where
+  and its SHA-256 in `MODULE.bazel`, and the SDK's version and build in
+  `SpeakText/BuildEnvironment.plist`. hermetic-llvm's `MODULE.bazel` is where
   to find the current ones.

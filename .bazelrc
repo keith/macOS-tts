@@ -16,12 +16,20 @@ build --compilation_mode=opt
 # service: run it outside Bazel's sandbox.
 build:macos --strategy=SpeakTextDiskImage=local
 
-# ---- Linux: cross-compile with rules_applecross -------------------------------
-# (A Mac uses its Xcode, as on main.)
+# ---- The toolchain: rules_applecross, on Linux and on a Mac --------------------
+# The same Swift, LLVM and Apple SDK on both, so that both build the same app.
+# (It holds toolchains for either kind of machine; each uses its own.)
+build --extra_toolchains=@apple_cross_toolchain//:all
+
+# Info.plist's DTXcode, DTSDKBuild, BuildMachineOSBuild and the like from a
+# file, not from the Xcode and macOS of the machine that builds.
+build --@build_bazel_rules_apple//apple:pinned_environment_plist=//SpeakText:BuildEnvironment.plist
+
+# Linux has no Xcode: everything comes from rules_applecross. A Mac still uses
+# its Xcode for the tools that put the bundle together and sign it.
 common:linux --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1
 common:linux --repo_env=BAZEL_NO_APPLE_CPP_TOOLCHAIN=1
 common:linux --repo_env=BAZEL_DO_NOT_DETECT_SWIFT_TOOLCHAIN=1
-build:linux --extra_toolchains=@apple_cross_toolchain//:all
 build:linux --extra_toolchains=@llvm//toolchain:linux_x86_64_to_linux_x86_64,@llvm//toolchain:linux_aarch64_to_linux_aarch64
 build:linux --xcode_version_config=@apple_cross_toolchain//:host_xcodes
 build:linux --@build_bazel_rules_apple//apple:sdk_tool_files=@apple_cross_toolchain//:sdk_tool_files

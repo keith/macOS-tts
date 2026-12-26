@@ -2,10 +2,10 @@
 
     bazel run //SpeakText:SpeakText
 
-On a Mac the build uses the installed Xcode through apple_support, rules_swift
-and rules_apple. On Linux it cross-compiles with rules_applecross against
-Apple's macOS SDK, which Bazel downloads. docs/BAZEL.md explains
-the pieces.
+On Linux and on a Mac it compiles with rules_applecross: swift.org's Swift and
+LLVM's linker against Apple's macOS SDK, all of which Bazel downloads, so that
+both machines build the same app. A Mac also needs Xcode, for its bundling
+tools. docs/BAZEL.md explains the pieces.
 """
 
 module(name = "speaktext")
@@ -42,13 +42,16 @@ single_version_override(
         "//third_party/rules_apple_patches:rules_apple_app_intents_off_mac.patch",
         "//third_party/rules_apple_patches:rules_apple_coreml_off_mac.patch",
         "//third_party/rules_apple_patches:rules_apple_ditto_off_mac.patch",
+        # Info.plist's build-machine keys from SpeakText/BuildEnvironment.plist.
+        # After rules_applecross's, which change the same files.
+        "//third_party/rules_apple_patches:speaktext_pinned_environment_plist.patch",
     ],
     version = "5.3.1",
 )
 
-# ---- Linux cross toolchain ---------------------------------------------------
-# Fetched only on Linux: .bazelrc registers these toolchains under
-# `build:linux`, so a Mac never downloads them.
+# ---- The toolchain: rules_applecross ------------------------------------------
+# The same compiler (swift.org's Swift), linker (LLVM's) and Apple SDK on Linux
+# and on a Mac, so that both build the same app. .bazelrc registers it.
 
 # The host C++ toolchain on Linux, and where the macOS SDK download comes from.
 bazel_dep(name = "llvm", version = "0.8.25")
@@ -68,13 +71,15 @@ apple_cross_toolchain = use_extension(
     "apple_cross_toolchain",
 )
 
-# swift.org's Swift for Linux. It is newer than the Swift that built the SDK
-# (6.3.2), which is what lets it read the SDK's Swift interfaces.
+# swift.org's Swift, for Linux and for macOS ("xcode"); each machine fetches
+# its own. It is newer than the Swift that built the SDK (6.3.2), which is
+# what lets it read the SDK's Swift interfaces.
 apple_cross_toolchain.swift(
     name = "applecross_swift",
     platform_sha256 = {
         "ubuntu24.04": "69f7b2b4dbce6090b6c92194b71149a057e16269093b5a9dded38afc4a05094e",
         "ubuntu24.04-aarch64": "21eacfe571194717d269cc1e0030533bbee6131dfde82cd4f9cfbc2512e354a9",
+        "xcode": "8fd03185b98fe27f54a54631c2449decf75d5b466ce8e34abbd414141063c6aa",
     },
     swift_version = "6.4.0",
 )
@@ -95,12 +100,14 @@ apple_sdk(
     ],
     macos_sdk_version = "26.5",
     pkgutil_sha256 = {
-        "aarch64": "5f6bcc5a806902de3e6564675bb9a75cdcbc6167af05e0c888b9930b8890b2e1",
-        "x86_64": "418a27a0ab8ecf46e2e00bd4381efc0bcb54c28312261c4f36114842e5ecb20e",
+        "linux-aarch64": "5f6bcc5a806902de3e6564675bb9a75cdcbc6167af05e0c888b9930b8890b2e1",
+        "linux-x86_64": "418a27a0ab8ecf46e2e00bd4381efc0bcb54c28312261c4f36114842e5ecb20e",
+        "macos-aarch64": "4244309df7e1cb3c602597dc30b2cf25064960b877e8087dfaaa2c3f57580588",
     },
     pkgutil_urls = {
-        "aarch64": "https://github.com/hermeticbuild/hermetic-llvm/releases/download/prebuilts-extras-20260429/toolchain-extra-prebuilts-20260429-linux-arm64-musl.tar.zst",
-        "x86_64": "https://github.com/hermeticbuild/hermetic-llvm/releases/download/prebuilts-extras-20260429/toolchain-extra-prebuilts-20260429-linux-amd64-musl.tar.zst",
+        "linux-aarch64": "https://github.com/hermeticbuild/hermetic-llvm/releases/download/prebuilts-extras-20260429/toolchain-extra-prebuilts-20260429-linux-arm64-musl.tar.zst",
+        "linux-x86_64": "https://github.com/hermeticbuild/hermetic-llvm/releases/download/prebuilts-extras-20260429/toolchain-extra-prebuilts-20260429-linux-amd64-musl.tar.zst",
+        "macos-aarch64": "https://github.com/hermeticbuild/hermetic-llvm/releases/download/prebuilts-extras-20260429/toolchain-extra-prebuilts-20260429-darwin-arm64.tar.zst",
     },
 )
 
@@ -111,6 +118,7 @@ apple_cross_toolchain.configure(
         "aarch64": "@applecross_swift_ubuntu24.04-aarch64//:tools",
         "x86_64": "@applecross_swift_ubuntu24.04//:tools",
     },
+    swift_tools_macos = "@applecross_swift_xcode//:tools",
 )
 use_repo(apple_cross_toolchain, "apple_cross_toolchain")
 

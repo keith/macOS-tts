@@ -6,3 +6,10 @@ py_binary(
     srcs = ["package.py"],
     visibility = ["//SpeakText:__pkg__"],
 )
+
+# Fingerprints a built app, to compare builds from two machines.
+py_binary(
+    name = "bundle_manifest",
+    srcs = ["bundle_manifest.py"],
+    visibility = ["//SpeakText:__pkg__"],
+)

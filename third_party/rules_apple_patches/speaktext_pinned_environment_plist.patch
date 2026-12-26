@@ -1,0 +1,85 @@
+Let a build pin the environment plist.
+
+Info.plist's DTXcode, DTXcodeBuild, DTSDKBuild, DTPlatformBuild,
+DTPlatformVersion, DTCompiler and BuildMachineOSBuild are read from the Xcode
+and macOS of the machine that builds, and DTSDKName names that Xcode's SDK.
+SpeakText is compiled with a pinned compiler against a pinned SDK on Linux
+and on a Mac, and its bundle should be the same from both, so
+--@build_bazel_rules_apple//apple:pinned_environment_plist=<plist> gives those
+keys from a file instead. The environment plist is merged last so that the
+file can set DTSDKName too. Without the flag nothing changes.
+
+diff --git a/apple/BUILD b/apple/BUILD
+--- a/apple/BUILD
++++ b/apple/BUILD
+@@ -327,3 +327,17 @@
+     name = "_empty_sdk_tool_files",
+     srcs = [],
+ )
++
++# A plist to use as the environment plist (DTXcode, DTSDKBuild,
++# BuildMachineOSBuild, ...) in place of the one made from the Xcode and macOS
++# of the machine that builds. Consumers set this via:
++#   build --@build_bazel_rules_apple//apple:pinned_environment_plist=//some:file.plist
++label_flag(
++    name = "pinned_environment_plist",
++    build_setting_default = ":_no_pinned_environment_plist",
++)
++
++filegroup(
++    name = "_no_pinned_environment_plist",
++    srcs = [],
++)
+diff --git a/apple/internal/environment_plist.bzl b/apple/internal/environment_plist.bzl
+--- a/apple/internal/environment_plist.bzl
++++ b/apple/internal/environment_plist.bzl
+@@ -46,6 +46,11 @@
+ )
+ 
+ def _environment_plist_impl(ctx):
++    # A pinned plist takes the place of the one read from this machine.
++    if ctx.files._pinned:
++        ctx.actions.symlink(output = ctx.outputs.plist, target_file = ctx.files._pinned[0])
++        return
++
+     # Only need as much platform information as this rule is able to give, for environment plist
+     # processing.
+     features = features_support.compute_enabled_features(
+@@ -92,6 +97,10 @@
+         apple_support.platform_constraint_attrs(),
+         rule_attrs.common_tool_attrs(),
+         {
++            "_pinned": attr.label(
++                default = Label("//apple:pinned_environment_plist"),
++                allow_files = True,
++            ),
+             "_sdk_tool_files": attr.label(
+                 default = Label("//apple:sdk_tool_files"),
+                 allow_files = True,
+diff --git a/apple/internal/resource_actions/plist.bzl b/apple/internal/resource_actions/plist.bzl
+--- a/apple/internal/resource_actions/plist.bzl
++++ b/apple/internal/resource_actions/plist.bzl
+@@ -357,10 +357,6 @@
+     else:
+         plist_key = "MinimumOSVersion"
+ 
+-    if environment_plist:
+-        input_files.append(environment_plist)
+-        forced_plists.append(environment_plist.path)
+-
+     platform = platform_prerequisites.platform
+     sdk_version = platform_prerequisites.sdk_version
+     platform_with_version = platform.name_in_plist.lower() + str(sdk_version)
+@@ -373,6 +369,12 @@
+         ),
+     )
+ 
++    # Last, so that a pinned environment plist can also set DTSDKName, which
++    # otherwise names the SDK of the Xcode on the machine that builds.
++    if environment_plist:
++        input_files.append(environment_plist)
++        forced_plists.append(environment_plist.path)
++
+     output_files = [output_plist]
+     if output_pkginfo:
+         info_plist_options["pkginfo"] = output_pkginfo.path

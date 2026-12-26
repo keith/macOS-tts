@@ -9,6 +9,8 @@ set -euo pipefail
 # This script adds the checks, and copies the results to
 # SpeakText/dist-linux/SpeakText.zip and SpeakText.dmg: each holds
 # SpeakText.app and Read Me.txt (the dmg also has the Applications shortcut).
+# SpeakText.manifest.txt beside them is the app's fingerprint, to compare with
+# a build from another machine (tools/bundle_manifest.py).
 #
 # Optional environment, as in the macOS workflow:
 #   SPEAKTEXT_VERSION        e.g. 1.4.1          (default: 1.0.0)
@@ -26,7 +28,7 @@ FLAGS=()
 [[ -z "${SPEAKTEXT_VERSION:-}" ]] || FLAGS+=(--//SpeakText:version="$SPEAKTEXT_VERSION")
 [[ -z "${SPEAKTEXT_BUILD_NUMBER:-}" ]] || FLAGS+=(--//SpeakText:build_number="$SPEAKTEXT_BUILD_NUMBER")
 [[ -z "${SPEAKTEXT_ED_PUBLIC_KEY:-}" ]] || FLAGS+=(--//SpeakText:sparkle_public_key="$SPEAKTEXT_ED_PUBLIC_KEY")
-"$BAZEL" build //SpeakText:SpeakText //SpeakText:downloads "${FLAGS[@]}"
+"$BAZEL" build //SpeakText:SpeakText //SpeakText:downloads //SpeakText:manifest "${FLAGS[@]}"
 
 # rules_applecross's stand-ins for Apple's tools.
 TOOLS="$("$BAZEL" info output_base 2>/dev/null)/external/rules_applecross++apple_cross_toolchain+apple_cross_toolchain/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin"
@@ -115,6 +117,22 @@ check(info.get("SUFeedURL") == "http://taco.local:28411/appcast.xml", "update fe
 check(info.get("LSMinimumSystemVersion") == "14.0", "minimum macOS is %r" % info.get("LSMinimumSystemVersion"))
 check(info.get("CFBundleIdentifier") == "com.speaktext.app", "bundle id is %r" % info.get("CFBundleIdentifier"))
 
+# SpeakText/BuildEnvironment.plist pins what Info.plist says about the SDK. It
+# has to be the SDK the program was really linked against (LC_BUILD_VERSION).
+with open(os.path.join(app, "Contents/MacOS/SpeakText"), "rb") as f:
+    program = f.read()
+linked_sdk = None
+offset = 32
+for _ in range(struct.unpack_from("<I", program, 16)[0]):
+    command, size = struct.unpack_from("<II", program, offset)
+    if command == 0x32:
+        sdk = struct.unpack_from("<I", program, offset + 16)[0]
+        linked_sdk = "%d.%d" % (sdk >> 16, (sdk >> 8) & 0xFF)
+    offset += size
+check(info.get("DTPlatformVersion") == linked_sdk and info.get("DTSDKName") == "macosx%s" % linked_sdk,
+      "Info.plist names SDK %r (%r) but the program was linked against %r: update SpeakText/BuildEnvironment.plist"
+      % (info.get("DTPlatformVersion"), info.get("DTSDKName"), linked_sdk))
+
 if problems:
     sys.exit("The built app is wrong:\n  " + "\n  ".join(problems))
 print("App checks passed: %d arm64 programs, version %s (build %s), updates %s"
@@ -138,7 +156,7 @@ else
     echo "7z not installed: the disk image's contents were not checked"
 fi
 
-cp "$ROOT/bazel-bin/SpeakText/dist/SpeakText.zip" "$DMG" "$DIST/"
+cp "$ROOT/bazel-bin/SpeakText/dist/SpeakText.zip" "$DMG" "$ROOT/bazel-bin/SpeakText/dist/SpeakText.manifest.txt" "$DIST/"
 chmod u+w "$DIST"/*
 ls -lh "$DIST"
-(cd "$DIST" && sha256sum SpeakText.zip SpeakText.dmg)
+(cd "$DIST" && sha256sum SpeakText.zip SpeakText.dmg SpeakText.manifest.txt)

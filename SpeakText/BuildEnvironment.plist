@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  The keys of Info.plist that describe what the app was built with. They are
+  pinned here (.bazelrc, pinned_environment_plist) so that they do not depend
+  on the Xcode or macOS of the machine that builds: the compiler and the SDK
+  are pinned in MODULE.bazel, and these describe that SDK.
+
+  Change them together with the SDK in MODULE.bazel (macos_sdk_version).
+  tools/package_linux.sh checks that the version here is the SDK the program
+  was linked against.
+-->
+<plist version="1.0">
+<dict>
+	<key>BuildMachineOSBuild</key>
+	<string>25F70</string>
+	<key>DTCompiler</key>
+	<string>com.apple.compilers.llvm.clang.1_0</string>
+	<key>DTPlatformBuild</key>
+	<string>25F70</string>
+	<key>DTPlatformVersion</key>
+	<string>26.5</string>
+	<key>DTSDKBuild</key>
+	<string>25F70</string>
+	<key>DTSDKName</key>
+	<string>macosx26.5</string>
+	<key>DTXcode</key>
+	<string>2700</string>
+	<key>DTXcodeBuild</key>
+	<string>27A0</string>
+</dict>
+</plist>

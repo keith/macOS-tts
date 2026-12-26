@@ -1,4 +1,4 @@
-"""The Apple SDK tree the Linux build compiles against, downloaded by Bazel.
+"""The Apple SDK tree the build compiles against, downloaded by Bazel.
 
 rules_applecross wants an Xcode.app-shaped folder. This rule makes one from
 two public downloads:
@@ -13,7 +13,8 @@ two public downloads:
     generated tree. Nothing is built against the placeholders.
 
 The tree is in sdk/, and sdk/.complete is the file MODULE.bazel points
-rules_applecross at. Only a Linux build fetches this; a Mac uses Xcode.
+rules_applecross at. Linux and Macs assemble the same tree: a Mac does not
+compile against its Xcode's SDK, so that both build the same app.
 Downloads about 110 MB and keeps about 900 MB. Needs python3 on the machine.
 """
 
@@ -26,11 +27,10 @@ def _run(rctx, what, args):
     return result.stdout
 
 def _apple_sdk_impl(rctx):
-    if not rctx.os.name.startswith("linux"):
-        fail("@{} is for Linux hosts. A Mac builds with Xcode.".format(rctx.name))
-    arch = {"amd64": "x86_64", "x86_64": "x86_64", "aarch64": "aarch64", "arm64": "aarch64"}.get(rctx.os.arch)
-    if arch not in rctx.attr.pkgutil_urls:
-        fail("No pkgutil download for this machine ({})".format(rctx.os.arch))
+    os = "linux" if rctx.os.name.startswith("linux") else "macos" if rctx.os.name.startswith("mac") else rctx.os.name
+    host = "{}-{}".format(os, {"amd64": "x86_64", "x86_64": "x86_64", "aarch64": "aarch64", "arm64": "aarch64"}.get(rctx.os.arch, rctx.os.arch))
+    if host not in rctx.attr.pkgutil_urls:
+        fail("No pkgutil download for this machine ({})".format(host))
     python3 = rctx.which("python3")
     if not python3:
         fail("python3 is needed to assemble the Apple SDK tree")
@@ -54,11 +54,12 @@ for sdk in sdk/Xcode.app/Contents/Developer/Platforms/*.platform/Developer/SDKs/
 done
 """])
 
-    # hermetic-llvm's prebuilt pkgutil, which unpacks Apple's .pkg on Linux.
+    # hermetic-llvm's prebuilt pkgutil, which unpacks Apple's .pkg the same
+    # way on Linux and on a Mac.
     rctx.report_progress("Downloading pkgutil (hermetic-llvm)")
     rctx.download_and_extract(
-        url = rctx.attr.pkgutil_urls[arch],
-        sha256 = rctx.attr.pkgutil_sha256[arch],
+        url = rctx.attr.pkgutil_urls[host],
+        sha256 = rctx.attr.pkgutil_sha256[host],
         output = "_pkgutil",
     )
     pkgutil = _run(rctx, "Finding pkgutil", ["bash", "-c", "find _pkgutil -type f -name pkgutil | head -1"]).strip()

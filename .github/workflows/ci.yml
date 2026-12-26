@@ -79,6 +79,10 @@ jobs:
     if: needs.checks.outputs.app-changed == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    outputs:
+      build-number: ${{ steps.build.outputs.build-number }}
+      # The app's fingerprint (gzip, base64: about 10 KB), for compare-mac.
+      manifest: ${{ steps.build.outputs.manifest }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -90,6 +94,7 @@ jobs:
         run: .github/scripts/configure_buildbuddy.sh
 
       - name: Build and package
+        id: build
         env:
           SPEAKTEXT_ED_PUBLIC_KEY: ${{ vars.SPARKLE_PUBLIC_KEY }}
         run: |
@@ -99,6 +104,39 @@ jobs:
           }
           export SPEAKTEXT_BUILD_NUMBER="$(git rev-list --count HEAD).${{ github.run_number }}"
           tools/package_linux.sh
+          echo "build-number=$SPEAKTEXT_BUILD_NUMBER" >> "$GITHUB_OUTPUT"
+          echo "manifest=$(gzip -9c SpeakText/dist-linux/SpeakText.manifest.txt | base64 -w0)" >> "$GITHUB_OUTPUT"
+
+  # Does a Mac build the same app as Linux? Builds it on a Mac with the same
+  # flags and compares every file with the Linux build above. Only when started
+  # by hand (Actions → CI → Run workflow): Mac minutes are scarce.
+  compare-mac:
+    name: Compare a Mac build with the Linux build
+    needs: build-linux
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Configure BuildBuddy
+        env:
+          BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
+        run: .github/scripts/configure_buildbuddy.sh
+
+      - name: Build on the Mac and compare
+        env:
+          SPEAKTEXT_BUILD_NUMBER: ${{ needs.build-linux.outputs.build-number }}
+          SPEAKTEXT_ED_PUBLIC_KEY: ${{ vars.SPARKLE_PUBLIC_KEY }}
+          LINUX_MANIFEST: ${{ needs.build-linux.outputs.manifest }}
+        run: |
+          command -v bazelisk >/dev/null || brew install bazelisk
+          xcodebuild -version
+          FLAGS=(--//SpeakText:build_number="$SPEAKTEXT_BUILD_NUMBER")
+          [[ -z "$SPEAKTEXT_ED_PUBLIC_KEY" ]] || FLAGS+=(--//SpeakText:sparkle_public_key="$SPEAKTEXT_ED_PUBLIC_KEY")
+          bazelisk build //SpeakText:manifest "${FLAGS[@]}"
+          echo "$LINUX_MANIFEST" | base64 -d | gunzip > "$RUNNER_TEMP/linux.manifest.txt"
+          python3 tools/bundle_manifest.py compare bazel-bin/SpeakText/dist/SpeakText.manifest.txt "$RUNNER_TEMP/linux.manifest.txt"
 
   # On this branch the Mac build runs only when started by hand (Actions → CI →
   # Run workflow): pushes are checked by the Linux build above.

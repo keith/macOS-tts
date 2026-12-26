@@ -38,7 +38,7 @@ The zip holds `SpeakText.app`: an Apple Silicon build, ad-hoc signed, with Spark
 unzip -o bazel-bin/SpeakText/SpeakText.zip -d /Applications
 ```
 
-This branch also builds all of it on Linux, where the same two commands work with nothing to set up first: Bazel downloads the compilers and Apple's macOS SDK. `tools/package_linux.sh` adds checks. See [docs/BAZEL.md](docs/BAZEL.md#building-on-linux).
+This branch also builds all of it on Linux, where the same commands work with nothing to set up first: Bazel downloads the compilers and Apple's macOS SDK. A Mac uses that same compiler and SDK here, so that both build the same app (not yet checked on a Mac). `tools/package_linux.sh` adds checks. See [docs/BAZEL.md](docs/BAZEL.md#building-on-linux).
 
 A plain build is version 1.0.0 with automatic updates off. Releases set the version, build number and update key with flags; see [docs/BAZEL.md](docs/BAZEL.md), which also covers how the dependencies are set up.
 
