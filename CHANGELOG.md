@@ -4,9 +4,9 @@ Each release's notes. The release workflow puts the notes for the version
 being released on its GitHub release page, and refuses to release a version
 that has no section here.
 
-## 1.4.1
+## 1.5.0
 
-- **Opens without the Terminal step.** SpeakText is now signed and notarized by Apple, so macOS opens it after one confirmation. The download is a zip: unzip it and drag SpeakText to Applications.
+- **The download is a zip.** Unzip it and drag SpeakText to Applications. The first launch still needs the Terminal command in the install steps.
 - **Install this one by hand; later ones arrive by themselves.** Updates now come from GitHub, which earlier versions don't check. From this version on, SpeakText downloads updates in the background and asks whether to restart.
 - **The macOS voices are removed.** If you used one, SpeakText switches to Kokoro.
 - **Clearer Settings.** The two voice models now say what choosing each means, and the "Speed / Quality" slider is now "Speaking Speed", which is all it changes.

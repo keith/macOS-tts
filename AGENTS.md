@@ -88,14 +88,16 @@ Versions up to 1.4.0 read a feed that no longer exists and have to be replaced b
 1. Add a `## X.Y.Z` section to `CHANGELOG.md`.
 2. Run Actions → **Release** → **Run workflow** with `X.Y.Z`, or push the tag `vX.Y.Z`.
 
-The workflow builds and tests the app, signs it with the Developer ID certificate, has Apple notarize it, publishes `SpeakText.zip` and `SHA256SUMS` as a GitHub release, and commits the version to `appcast.xml` on `main`. It stops at the start if the notes or any of the settings below are missing. **Release dry run** does everything but publish.
+The workflow builds and tests the app, publishes `SpeakText.zip` and `SHA256SUMS` as a GitHub release, and commits the version to `appcast.xml` on `main`. It stops at the start if the notes or `SPARKLE_PRIVATE_KEY` are missing. **Release dry run** does everything but publish.
 
-One-time setup, in the repository's Actions secrets:
+Releases are signed ad hoc, so a downloaded copy needs the `xattr` step in `docs/INSTALL.md`. With all five Developer ID secrets below set, the workflow instead signs with the certificate and has Apple notarize the app; remove that step from `docs/INSTALL.md` and `README.md` then.
+
+In the repository's Actions secrets:
 
 | Secret | What |
 |---|---|
-| `DEVELOPER_ID_P12` | The "Developer ID Application" certificate with its private key, exported from Keychain Access as a `.p12`, in base64: `base64 -i cert.p12 \| gh secret set DEVELOPER_ID_P12` |
+| `SPARKLE_PRIVATE_KEY` | Required. Signs updates. `uv run --with cryptography tools/generate_keys.py` creates it and sets it, together with the `SPARKLE_PUBLIC_KEY` variable. Losing it means installed copies can no longer update. |
+| `DEVELOPER_ID_P12` | Optional, like the three rows below. The "Developer ID Application" certificate with its private key, exported from Keychain Access as a `.p12`, in base64: `base64 -i cert.p12 \| gh secret set DEVELOPER_ID_P12` |
 | `DEVELOPER_ID_P12_PASSWORD` | The password chosen for that export. |
 | `NOTARY_KEY` | An App Store Connect API key (Users and Access → Integrations, Developer role): `gh secret set NOTARY_KEY < AuthKey_XXXX.p8` |
 | `NOTARY_KEY_ID`, `NOTARY_ISSUER_ID` | That key's ID and the issuer ID shown on the same page. |
-| `SPARKLE_PRIVATE_KEY` | Signs updates. `uv run --with cryptography tools/generate_keys.py` creates it and sets it, together with the `SPARKLE_PUBLIC_KEY` variable. Losing it means installed copies can no longer update. |

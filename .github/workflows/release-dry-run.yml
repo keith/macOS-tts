@@ -1,5 +1,5 @@
 # The release pipeline without publishing anything: builds as release.yml does
-# (signed and notarized, unless you untick that), drafts a release
+# (signed and notarized, if you tick that), drafts a release
 # with SpeakText.zip, downloads and verifies it, writes the update feed
 # without pushing it, and deletes the draft. No tag is created.
 #
@@ -11,9 +11,9 @@ on:
   workflow_dispatch:
     inputs:
       sign:
-        description: Sign and notarize, as a release does (needs the signing secrets)
+        description: Sign and notarize (needs the Developer ID secrets)
         type: boolean
-        default: true
+        default: false
 
 concurrency:
   group: release-dry-run-${{ github.ref }}

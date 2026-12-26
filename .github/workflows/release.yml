@@ -1,4 +1,5 @@
-# Publishes a GitHub release with SpeakText.zip (signed and notarized), and
+# Publishes a GitHub release with SpeakText.zip (signed and notarized when the
+# Developer ID secrets are set, ad-hoc signed otherwise), and
 # adds the version to appcast.xml on main, which is how installed copies find
 # it. Start it from Actions -> Release -> Run workflow with a version such as
 # 1.2.0, or by pushing the tag v1.2.0. AGENTS.md has the one-time setup.
@@ -28,6 +29,7 @@ jobs:
     outputs:
       version: ${{ steps.v.outputs.version }}
       tag: ${{ steps.v.outputs.tag }}
+      sign: ${{ steps.v.outputs.sign }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -48,13 +50,26 @@ jobs:
           HAS_NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID != '' }}
         run: |
           # Fail now rather than after the build: a release must be signed for
-          # Gatekeeper and for automatic updates, and needs notes.
+          # automatic updates, and needs notes.
           MISSING=()
           [[ -n "$SPARKLE_PUBLIC_KEY" ]] || MISSING+=("SPARKLE_PUBLIC_KEY (variable)")
-          for NAME in SPARKLE_PRIVATE_KEY DEVELOPER_ID_P12 DEVELOPER_ID_P12_PASSWORD NOTARY_KEY NOTARY_KEY_ID NOTARY_ISSUER_ID; do
+          [[ "$HAS_SPARKLE_PRIVATE_KEY" == true ]] || MISSING+=("SPARKLE_PRIVATE_KEY")
+          # Signing for Gatekeeper is all or nothing: with every Developer ID
+          # secret the app is signed and notarized, with none it is signed ad
+          # hoc (and needs the xattr step in docs/INSTALL.md).
+          SIGNING=(DEVELOPER_ID_P12 DEVELOPER_ID_P12_PASSWORD NOTARY_KEY NOTARY_KEY_ID NOTARY_ISSUER_ID)
+          UNSET=()
+          for NAME in "${SIGNING[@]}"; do
             HAS="HAS_$NAME"
-            [[ "${!HAS}" == true ]] || MISSING+=("$NAME")
+            [[ "${!HAS}" == true ]] || UNSET+=("$NAME")
           done
+          if (( ${#UNSET[@]} == 0 )); then
+            echo "sign=true" >> "$GITHUB_OUTPUT"; echo "Signing with the Developer ID certificate, and notarizing"
+          elif (( ${#UNSET[@]} == ${#SIGNING[@]} )); then
+            echo "sign=false" >> "$GITHUB_OUTPUT"; echo "::notice::No Developer ID secrets: this release is signed ad hoc, not notarized"
+          else
+            MISSING+=("${UNSET[@]}")
+          fi
           if (( ${#MISSING[@]} )); then
             echo "::error::Not set in the repository: ${MISSING[*]}. See \"Releasing\" in AGENTS.md."
             exit 1
@@ -83,7 +98,7 @@ jobs:
     uses: ./.github/workflows/build.yml
     with:
       version: ${{ needs.version.outputs.version }}
-      sign: true
+      sign: ${{ needs.version.outputs.sign == 'true' }}
       artifact-name: SpeakText-release
     secrets: inherit
 
