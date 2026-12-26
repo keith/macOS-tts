@@ -3,11 +3,8 @@
 SpeakText is built with [Bazel](https://bazel.build). It replaced the earlier
 build (Swift Package Manager, `xcodebuild` and `bundle.sh`) in December 2026.
 
-**State:** the same build files produce the app on Linux, on the
-`applecross-linux-build` branch, which adds a cross-compiling toolchain. The
-build on a Mac, which is what `main` does, has not been run yet: no Mac was
-available when it was written. If it fails there, the error is the thing to
-fix.
+It builds on a Mac only. A Linux build with a cross-compiling toolchain
+(rules_applecross) was tried and set aside; it is in the closed pull request #1.
 
 ## Building on a Mac
 
@@ -109,20 +106,10 @@ Things that are not obvious:
   executable, or updates cannot install. The patch keeps the bit.
 - **To update a dependency,** change its URL and `sha256` in `MODULE.bazel`.
 
-## Building on Linux
+## Comparing two builds
 
-The `applecross-linux-build` branch adds
-[rules_applecross](https://github.com/apple-cross-toolchain/rules_applecross)
-and builds the same app on Linux, against Apple's macOS SDK from the Command
-Line Tools package, which Bazel downloads. Builds there are reproducible: the
-same commit and flags give the same app, byte for byte. Its copy of this file
-says how.
-
-A Mac here on `main` does not build the same `SpeakText.app` as Linux:
-it compiles with Xcode's compiler, and Linux with swift.org's. The branch
-makes a Mac use the same compiler, linker and SDK as Linux, with the aim of
-one identical app from both; that has not been run on a Mac yet. To see how
-two builds differ, build the app's fingerprint on each and compare:
+To see how two builds of the app differ, build its fingerprint for each and
+compare:
 
 ```bash
 bazel build //SpeakText:manifest       # bazel-bin/SpeakText/dist/SpeakText.manifest.txt
