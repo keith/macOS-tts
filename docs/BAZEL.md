@@ -95,6 +95,7 @@ without `VISIBILITY=PUBLIC`: this repository is private. Not tried with a key.
 | `.bazelrc` | Apple Silicon, macOS 14, optimized; BuildBuddy. |
 | `SpeakText/BUILD.bazel` | The app (one `swift_library`, one `macos_application`) and the downloads. |
 | `SpeakText/packaging.bzl`, `tools/package.py` | The rules and the program that write the zip and the disk image. |
+| `tools/bundle_manifest.py` | Fingerprints a built app, to compare two builds. |
 | `third_party/keyboard_shortcuts/` | [KeyboardShortcuts](https://github.com/sindresorhus/KeyboardShortcuts) 2.4.0, built from source. |
 | `third_party/sparkle/` | [Sparkle](https://sparkle-project.org) 2.11.1, the released framework. |
 | `third_party/uv/` | [uv](https://github.com/astral-sh/uv) 0.6.6 for Apple Silicon, copied into `Contents/Resources`. |
@@ -130,3 +131,18 @@ reproducible: the same commit and flags give the same `SpeakText.dmg` and
 
 A build on a Mac is not expected to be: `hdiutil` writes a different disk
 image on every run.
+
+A Mac here on `main` does not build the same `SpeakText.app` as Linux either:
+it compiles with Xcode's compiler, and Linux with swift.org's. The branch
+makes a Mac use the same compiler, linker and SDK as Linux, with the aim of
+one identical app from both; that has not been run on a Mac yet. To see how
+two builds differ, build the app's fingerprint on each and compare:
+
+```bash
+bazel build //SpeakText:manifest       # bazel-bin/SpeakText/dist/SpeakText.manifest.txt
+python3 tools/bundle_manifest.py compare ONE.manifest.txt OTHER.manifest.txt
+```
+
+The manifest has the SHA-256 of every file in the app, and of each part of
+every program, so a difference says where it comes from: `__TEXT,__text` is
+the compiler's output, `code signature` is `codesign`'s.
