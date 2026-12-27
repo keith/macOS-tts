@@ -5,6 +5,17 @@
     <link>https://raw.githubusercontent.com/keith/macOS-tts/main/appcast.xml</link>
     <description>SpeakText updates</description>
     <item>
+      <title>SpeakText 1.5.1</title>
+      <pubDate>Sun, 27 Dec 2026 01:55:34 +0000</pubDate>
+      <sparkle:version>102.10</sparkle:version>
+      <sparkle:shortVersionString>1.5.1</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[<ul>
+<li>No changes to the app. This version exists to try out automatic updates from 1.5.0.</li>
+</ul>]]></description>
+      <enclosure url="https://github.com/keith/macOS-tts/releases/download/v1.5.1/SpeakText.zip" length="15302497" type="application/octet-stream" sparkle:edSignature="RWKn4Rw65nzrXH8DbhPPszpViFF2qJaziXXHx5085f4anPZmRlwI+Pjg1h3bOeihmfTzyG11f/LT4Y1uJOVJDA=="/>
+    </item>
+    <item>
       <title>SpeakText 1.5.0</title>
       <pubDate>Sat, 26 Dec 2026 23:49:34 +0000</pubDate>
       <sparkle:version>100.8</sparkle:version>
