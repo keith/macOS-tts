@@ -4,6 +4,10 @@ Each release's notes. The release workflow puts the notes for the version
 being released on its GitHub release page, and refuses to release a version
 that has no section here.
 
+## 1.5.1
+
+- No changes to the app. This version exists to try out automatic updates from 1.5.0.
+
 ## 1.5.0
 
 - **The download is a zip.** Unzip it and drag SpeakText to Applications. The first launch still needs the Terminal command in the install steps.
