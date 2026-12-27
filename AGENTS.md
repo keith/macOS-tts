@@ -88,7 +88,7 @@ Versions up to 1.4.0 read a feed that no longer exists and have to be replaced b
 1. Add a `## X.Y.Z` section to `CHANGELOG.md`.
 2. Run Actions → **Release** → **Run workflow** with `X.Y.Z`, or push the tag `vX.Y.Z`.
 
-The workflow builds and tests the app, publishes `SpeakText.zip` and `SHA256SUMS` as a GitHub release, and commits the version to `appcast.xml` on `main`. It stops at the start if the notes or `SPARKLE_PRIVATE_KEY` are missing. **Release dry run** does everything but publish.
+The workflow builds and tests the app, publishes `SpeakText.zip` as a GitHub release, with its SHA-256 in the release notes, and commits the version to `appcast.xml` on `main`. It stops at the start if the notes or `SPARKLE_PRIVATE_KEY` are missing. **Release dry run** does everything but publish.
 
 Releases are signed ad hoc, so a downloaded copy needs the `xattr` step in `docs/INSTALL.md`. With all five Developer ID secrets below set, the workflow instead signs with the certificate and has Apple notarize the app; remove that step from `docs/INSTALL.md` and `README.md` then.
 

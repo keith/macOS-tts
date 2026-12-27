@@ -159,7 +159,7 @@ jobs:
       # workflow token starts no CI run.
       - name: Publish the update feed (appcast.xml on main)
         run: |
-          # The published zip is this one: publish-release.sh compared checksums.
+          # The published zip is this one: publish-release.sh compared its checksum.
           /tmp/sign/bin/python .github/scripts/appcast.py check --appcast /tmp/appcast.xml --zip dist/SpeakText.zip --public-key "$SPARKLE_PUBLIC_KEY"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
